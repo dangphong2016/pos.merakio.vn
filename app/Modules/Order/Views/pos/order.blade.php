@@ -171,14 +171,14 @@
         </div>
 
         <div class="cart-actions">
-            <button type="button" class="btn btn-soft" @click="confirmOrder()" :disabled="!order.items.length || !order.items.some(i => !i.is_sent)">
+            <button type="button" class="btn btn-soft" @click="confirmOrder()" :disabled="busy || !order.items.length || !order.items.some(i => !i.is_sent)">
                 <i class="bi bi-send me-1"></i> Gửi bếp / tạm tính
             </button>
-            <button type="button" class="btn btn-checkout" @click="openPayment()" :disabled="!order.items.length">
+            <button type="button" class="btn btn-checkout" @click="openPayment()" :disabled="busy || !order.items.length">
                 <i class="bi bi-cash-coin me-1"></i> Thanh toán
                 <span x-text="order.total_text"></span>
             </button>
-            <button type="button" class="btn btn-ghost btn-sm" @click="cancelOrder()">
+            <button type="button" class="btn btn-ghost btn-sm" @click="cancelOrder()" :disabled="busy">
                 <i class="bi bi-x-circle me-1"></i> Hủy đơn
             </button>
         </div>
@@ -351,10 +351,16 @@
                                     x-text="pct + '%'"></button>
                         </template>
                     </div>
+                    <label class="form-label mt-3">Lý do giảm giá</label>
+                    <input type="text" class="form-control" maxlength="200" x-model="discountReason"
+                           placeholder="VD: khách quen, đền bù, khuyến mãi...">
+                    <div class="form-text">Nhân viên chỉ được giảm tới hạn mức cho phép; vượt mức cần quản lý duyệt.</div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-soft" @click="discountOpen = false">Hủy</button>
-                    <button type="button" class="btn btn-brand" @click="applyDiscount()">Áp dụng</button>
+                    <button type="button" class="btn btn-brand" @click="applyDiscount()" :disabled="busy">
+                        <span x-show="!busy">Áp dụng</span><span x-show="busy">Đang lưu...</span>
+                    </button>
                 </div>
             </div>
         </div>

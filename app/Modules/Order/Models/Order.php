@@ -6,6 +6,8 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 class Order extends Model
 {
@@ -111,12 +113,56 @@ class Order extends Model
     public static function generateCode(): string
     {
         $prefix = 'POS-'.now()->format('ymd').'-';
-        $lastToday = static::where('code', 'like', $prefix.'%')
-            ->orderByDesc('id')
-            ->value('code');
+        $lockName = 'pos_order_code_'.now()->format('ymd');
+        $locked = false;
 
-        $next = $lastToday ? ((int) substr($lastToday, -4)) + 1 : 1;
+        try {
+            // Hai quầy bấm cùng lúc có thể đọc cùng số cuối và sinh trùng mã,
+            // làm hỏng unique index. Khóa advisory của MySQL tuần tự hóa việc sinh mã.
+            if (DB::connection()->getDriverName() === 'mysql') {
+                $acquired = DB::selectOne('SELECT GET_LOCK(?, 3) AS acquired', [$lockName]);
+                $locked = (int) ($acquired->acquired ?? 0) === 1;
+            }
+
+            $lastToday = static::query()
+                ->where('code', 'like', $prefix.'%')
+                ->orderByDesc('code')
+                ->value('code');
+
+            $next = $lastToday ? ((int) substr($lastToday, -4)) + 1 : 1;
+        } finally {
+            if ($locked) {
+                DB::select('SELECT RELEASE_LOCK(?)', [$lockName]);
+            }
+        }
 
         return $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Tạo đơn kèm mã, tự sinh lại mã nếu hai request đua nhau trúng cùng mã.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public static function createWithCode(array $attributes): self
+    {
+        $attempts = 0;
+
+        while (true) {
+            $attempts++;
+
+            try {
+                return static::create($attributes + ['code' => static::generateCode()]);
+            } catch (QueryException $e) {
+                $duplicated = $e->getCode() === '23000'
+                    && str_contains($e->getMessage(), 'orders_code_unique');
+
+                if (! $duplicated || $attempts >= 5) {
+                    throw $e;
+                }
+
+                usleep(50_000);
+            }
+        }
     }
 }

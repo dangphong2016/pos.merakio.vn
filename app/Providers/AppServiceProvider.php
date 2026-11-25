@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Modules\Order\Models\Order;
+use App\Modules\Order\Policies\OrderPolicy;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -21,5 +24,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::useBootstrapFive();
+
+        // Model Order nằm trong module nên Laravel không tự dò được policy.
+        Gate::policy(Order::class, OrderPolicy::class);
     }
 }

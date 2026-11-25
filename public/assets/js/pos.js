@@ -323,6 +323,7 @@
             paidAmount: 0,
             paidResult: null,
             discountInput: 0,
+            discountReason: '',
             tables: data.tables || [],
             transferAreas: data.transferAreas || [],
             transferOpen: false,
@@ -346,6 +347,53 @@
                     this.openTransfer();
                     history.replaceState({}, '', location.pathname);
                 }
+
+                this.bindShortcuts();
+            },
+
+            /**
+             * Phím tắt quầy thu ngân: F2 thanh toán, F3 gửi bếp, F4 in tạm tính,
+             * "/" tìm món, Esc đóng hộp thoại đang mở.
+             */
+            bindShortcuts() {
+                window.addEventListener('keydown', (event) => {
+                    const tag = (event.target?.tagName || '').toLowerCase();
+                    const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || event.target?.isContentEditable;
+
+                    if (event.key === 'Escape') {
+                        if (this.paymentOpen) { this.paymentOpen = false; return; }
+                        if (this.discountOpen) { this.discountOpen = false; return; }
+                        if (this.noteOpen) { this.noteOpen = false; return; }
+                        if (this.transferOpen) { this.closeTransfer(); return; }
+                        if (this.pickedProduct) { this.pickedProduct = null; return; }
+                        return;
+                    }
+
+                    if (typing || this.busy) return;
+
+                    if (event.key === '/') {
+                        event.preventDefault();
+                        document.querySelector('.toolbar input[type="search"]')?.focus();
+                        return;
+                    }
+
+                    if (event.key === 'F2') {
+                        event.preventDefault();
+                        this.openPayment();
+                        return;
+                    }
+
+                    if (event.key === 'F3') {
+                        event.preventDefault();
+                        this.confirmOrder();
+                        return;
+                    }
+
+                    if (event.key === 'F4') {
+                        event.preventDefault();
+                        this.printPrebill();
+                    }
+                });
             },
 
             get transferTarget() {
@@ -613,8 +661,24 @@
 
             async applyDiscount() {
                 const amount = Number(this.discountInput) || 0;
-                await this.mutate('post', this.routes.discount, { discount_amount: amount }, 'Đã cập nhật giảm giá');
-                this.discountOpen = false;
+                const reason = (this.discountReason || '').trim();
+
+                if (amount > 0 && !reason) {
+                    toast('Vui lòng nhập lý do giảm giá.', 'error');
+                    return;
+                }
+
+                const ok = await this.mutate(
+                    'post',
+                    this.routes.discount,
+                    { discount_amount: amount, reason: reason || null },
+                    'Đã cập nhật giảm giá'
+                );
+
+                if (ok) {
+                    this.discountOpen = false;
+                    this.discountReason = '';
+                }
             },
 
             async saveNote() {
@@ -715,10 +779,20 @@
             },
 
             async cancelOrder() {
-                if (!window.confirm('Hủy đơn ' + this.order.code + '? Thao tác này không thể hoàn tác.')) return;
+                const reason = window.prompt(
+                    'Hủy đơn ' + this.order.code + '. Nhập lý do hủy (bắt buộc):',
+                    ''
+                );
+
+                if (reason === null) return;
+
+                if (!reason.trim()) {
+                    toast('Cần nhập lý do hủy đơn.', 'error');
+                    return;
+                }
 
                 try {
-                    const result = await api('post', this.routes.cancel, {});
+                    const result = await api('post', this.routes.cancel, { reason: reason.trim() });
                     toast('Đã hủy đơn.');
                     setTimeout(() => { window.location.href = result.redirect || this.routes.pos; }, 700);
                 } catch (error) {

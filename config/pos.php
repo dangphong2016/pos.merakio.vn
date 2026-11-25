@@ -17,4 +17,19 @@ return [
 
     // Khổ giấy in nhiệt: 80mm (mặc định) hoặc 58mm.
     'receipt_width_mm' => (int) env('POS_RECEIPT_WIDTH_MM', 80),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Hạn mức của nhân viên
+    |--------------------------------------------------------------------------
+    | Nhân viên không phải quản lý chỉ được giảm giá tới mức
+    | max(discount_staff_limit_amount, discount_staff_limit_percent % tạm tính).
+    | Vượt mức thì cần quản lý/admin duyệt.
+    */
+    'discount_staff_limit_amount' => (int) env('POS_DISCOUNT_STAFF_LIMIT_AMOUNT', 20000),
+
+    'discount_staff_limit_percent' => (float) env('POS_DISCOUNT_STAFF_LIMIT_PERCENT', 5),
+
+    // Cho phép nhân viên hủy đơn đã có món hay không (mặc định: không).
+    'cancel_staff_allowed' => (bool) env('POS_CANCEL_STAFF_ALLOWED', false),
 ];

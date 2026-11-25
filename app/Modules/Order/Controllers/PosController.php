@@ -36,32 +36,38 @@ class PosController extends Controller
 
     public function openTable(DiningTable $table): RedirectResponse
     {
-        $existing = Order::query()
-            ->where('dining_table_id', $table->id)
-            ->open()
-            ->latest('id')
-            ->first();
+        // Khóa dòng bàn: hai quầy bấm cùng lúc không thể tạo ra hai đơn cho cùng một bàn.
+        [$order, $created] = DB::transaction(function () use ($table) {
+            $locked = DiningTable::query()->lockForUpdate()->findOrFail($table->id);
 
-        if ($existing) {
-            return redirect()
-                ->route('order.edit', $existing)
-                ->with('info', "Bàn {$table->name} đang có đơn {$existing->code}.");
-        }
+            $existing = Order::query()
+                ->where('dining_table_id', $locked->id)
+                ->open()
+                ->latest('id')
+                ->first();
 
-        $order = DB::transaction(function () use ($table) {
-            $order = Order::create([
-                'code' => Order::generateCode(),
+            if ($existing) {
+                return [$existing, false];
+            }
+
+            $order = Order::createWithCode([
                 'type' => Order::TYPE_DINE_IN,
-                'dining_table_id' => $table->id,
+                'dining_table_id' => $locked->id,
                 'status' => Order::STATUS_DRAFT,
                 'created_by' => auth()->id(),
                 'shift_id' => Shift::activeFor(auth()->id())?->id,
             ]);
 
-            $table->update(['status' => 'occupied']);
+            $locked->update(['status' => 'occupied']);
 
-            return $order;
+            return [$order, true];
         });
+
+        if (! $created) {
+            return redirect()
+                ->route('order.edit', $order)
+                ->with('info', "Bàn {$table->name} đang có đơn {$order->code}.");
+        }
 
         ActivityLogger::log(
             'order.create',
@@ -82,8 +88,7 @@ class PosController extends Controller
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $order = Order::create([
-            'code' => Order::generateCode(),
+        $order = Order::createWithCode([
             'type' => Order::TYPE_TAKEAWAY,
             'status' => Order::STATUS_DRAFT,
             'customer_name' => $data['customer_name'] ?? null,

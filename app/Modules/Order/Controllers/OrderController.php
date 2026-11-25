@@ -40,17 +40,22 @@ class OrderController extends Controller
         $selection = ModifierSelection::resolve($variant->product, $data['modifiers'] ?? []);
         $unitPrice = (float) $variant->price + $selection['price'];
 
-        $item = $order->items()
-            ->where('product_variant_id', $variant->id)
-            ->where(function ($query) use ($note) {
-                $note ? $query->where('note', $note) : $query->whereNull('note');
-            })
-            ->where(function ($query) use ($selection) {
-                $selection['key'] ? $query->where('modifiers_key', $selection['key']) : $query->whereNull('modifiers_key');
-            })
-            ->first();
+        $item = null;
 
-        $item = DB::transaction(function () use ($order, $variant, $quantity, $note, $unitPrice, $selection, $item) {
+        $item = DB::transaction(function () use ($order, $variant, $quantity, $note, $unitPrice, $selection, &$item) {
+            // Khóa đơn để hai request thêm món cùng lúc không sinh ra hai dòng trùng.
+            Order::query()->whereKey($order->id)->lockForUpdate()->first();
+
+            $item = $order->items()
+                ->where('product_variant_id', $variant->id)
+                ->where(function ($query) use ($note) {
+                    $note ? $query->where('note', $note) : $query->whereNull('note');
+                })
+                ->where(function ($query) use ($selection) {
+                    $selection['key'] ? $query->where('modifiers_key', $selection['key']) : $query->whereNull('modifiers_key');
+                })
+                ->first();
+
             if ($item) {
                 $item->quantity = (float) $item->quantity + $quantity;
                 $item->unit_price = $unitPrice;
@@ -239,20 +244,36 @@ class OrderController extends Controller
 
         $data = $request->validate([
             'discount_amount' => ['required', 'numeric', 'min:0'],
+            'reason' => ['nullable', 'string', 'max:200'],
         ]);
 
-        $order->discount_amount = min((float) $data['discount_amount'], (float) $order->subtotal);
+        $amount = min((float) $data['discount_amount'], (float) $order->subtotal);
+
+        if ($request->user()->cannot('discount', [$order, $amount])) {
+            return response()->json([
+                'message' => 'Giảm giá '.vnd($amount).' vượt hạn mức của nhân viên (tối đa '
+                    .vnd(config('pos.discount_staff_limit_amount')).' hoặc '
+                    .rtrim(rtrim(number_format((float) config('pos.discount_staff_limit_percent'), 2, ',', '.'), '0'), ',')
+                    .'% tạm tính). Cần quản lý duyệt.',
+            ], 403);
+        }
+
+        $reason = trim((string) ($data['reason'] ?? ''));
+
+        $order->discount_amount = $amount;
         $order->recalculate()->save();
 
         ActivityLogger::log(
             'order.discount',
-            'Giảm giá '.vnd($order->discount_amount).' cho đơn '.$order->code,
+            'Giảm giá '.vnd($order->discount_amount).' cho đơn '.$order->code
+                .($reason !== '' ? ' – lý do: '.$reason : ''),
             [
                 'order' => $order,
                 'amount' => (float) $order->discount_amount,
                 'meta' => [
                     'discount' => (float) $order->discount_amount,
                     'total' => (float) $order->total,
+                    'reason' => $reason !== '' ? $reason : null,
                 ],
             ],
         );
@@ -461,13 +482,19 @@ class OrderController extends Controller
         }
 
         DB::transaction(function () use ($order, $data) {
-            $paid = $data['payment_method'] === 'transfer' ? (float) $order->total : (float) $data['paid_amount'];
+            // Khóa đơn và tính lại từ dòng món trước khi thu tiền: nếu một request
+            // trước đó lỗi giữa chừng, tổng tiền có thể còn cũ.
+            $order = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $order->recalculate()->save();
+
+            $total = (float) $order->total;
+            $paid = $data['payment_method'] === 'transfer' ? $total : (float) $data['paid_amount'];
 
             $order->fill([
                 'status' => Order::STATUS_COMPLETED,
                 'payment_method' => $data['payment_method'],
                 'paid_amount' => $paid,
-                'change_amount' => max(0, $paid - (float) $order->total),
+                'change_amount' => max(0, $paid - $total),
                 'shift_id' => $order->shift_id ?? \App\Modules\Shift\Models\Shift::activeFor(auth()->id())?->id,
                 'checked_out_at' => now(),
             ])->save();
@@ -506,10 +533,21 @@ class OrderController extends Controller
         ]);
     }
 
-    public function cancel(Order $order): JsonResponse
+    public function cancel(Request $request, Order $order): JsonResponse
     {
         $this->ensureOpen($order);
 
+        if ($request->user()->cannot('cancelOrder', $order)) {
+            return response()->json([
+                'message' => 'Đơn đã có món nên chỉ quản lý mới được hủy. Nhờ quản lý hủy đơn '.$order->code.'.',
+            ], 403);
+        }
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'max:200'],
+        ]);
+
+        $reason = trim($data['reason']);
         $itemCount = $order->items()->count();
         $total = (float) $order->total;
 
@@ -520,11 +558,11 @@ class OrderController extends Controller
 
         ActivityLogger::log(
             'order.cancel',
-            'Hủy đơn '.$order->code.' ('.$itemCount.' món, tổng '.vnd($total).')',
+            'Hủy đơn '.$order->code.' ('.$itemCount.' món, tổng '.vnd($total).') – lý do: '.$reason,
             [
                 'order' => $order,
                 'amount' => $total,
-                'meta' => ['items' => $itemCount],
+                'meta' => ['items' => $itemCount, 'reason' => $reason],
             ],
         );
 
