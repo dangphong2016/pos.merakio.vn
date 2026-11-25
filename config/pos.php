@@ -1,0 +1,20 @@
+<?php
+
+return [
+    /*
+    |--------------------------------------------------------------------------
+    | Thông tin cửa hàng in trên hóa đơn
+    |--------------------------------------------------------------------------
+    | Điền qua .env nếu cần: POS_STORE_NAME, POS_STORE_ADDRESS, POS_STORE_PHONE.
+    */
+    'store_name' => env('POS_STORE_NAME', 'Siêu Thị Trà Sữa'),
+
+    'store_address' => env('POS_STORE_ADDRESS', ''),
+
+    'store_phone' => env('POS_STORE_PHONE', ''),
+
+    'receipt_footer' => env('POS_RECEIPT_FOOTER', 'Cảm ơn quý khách và hẹn gặp lại!'),
+
+    // Khổ giấy in nhiệt: 80mm (mặc định) hoặc 58mm.
+    'receipt_width_mm' => (int) env('POS_RECEIPT_WIDTH_MM', 80),
+];

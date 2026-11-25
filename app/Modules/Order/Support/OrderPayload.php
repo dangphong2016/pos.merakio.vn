@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Modules\Order\Support;
+
+use App\Modules\Order\Models\Order;
+
+class OrderPayload
+{
+    /**
+     * Serialize an order for the POS front-end.
+     *
+     * @return array<string, mixed>
+     */
+    public static function make(Order $order): array
+    {
+        $order->loadMissing(['items.modifiers', 'table.area']);
+
+        return [
+            'id' => $order->id,
+            'code' => $order->code,
+            'type' => $order->type,
+            'type_label' => $order->isTakeaway() ? 'Mang về' : 'Tại bàn',
+            'status' => $order->status,
+            'status_label' => $order->status_label,
+            'table' => $order->table ? [
+                'id' => $order->table->id,
+                'code' => $order->table->table_code,
+                'name' => $order->table->name,
+                'area' => $order->table->area?->name,
+            ] : null,
+            'customer_name' => $order->customer_name,
+            'customer_phone' => $order->customer_phone,
+            'note' => $order->note,
+            'subtotal' => (float) $order->subtotal,
+            'discount_amount' => (float) $order->discount_amount,
+            'total' => (float) $order->total,
+            'subtotal_text' => vnd($order->subtotal),
+            'discount_text' => vnd($order->discount_amount),
+            'total_text' => vnd($order->total),
+            'item_count' => $order->items->count(),
+            'quantity_total' => (float) $order->items->sum('quantity'),
+            'created_at' => $order->created_at?->toIso8601String(),
+            'opened_for' => $order->created_at?->diffForHumans(short: true),
+            'items' => $order->items->map(fn ($item) => [
+                'id' => $item->id,
+                'name' => $item->name,
+                'unit_price' => (float) $item->unit_price,
+                'unit_price_text' => vnd($item->unit_price),
+                'quantity' => (float) $item->quantity,
+                'line_total' => (float) $item->line_total,
+                'line_total_text' => vnd($item->line_total),
+                'note' => $item->note,
+                'status' => $item->status,
+                'status_label' => $item->status_label,
+                'is_sent' => $item->isSentToKitchen(),
+                'sent_at' => $item->sent_to_kitchen_at?->toIso8601String(),
+                'sent_for' => $item->sent_to_kitchen_at?->diffForHumans(short: true),
+                'modifiers' => $item->modifiers->map(fn ($modifier) => [
+                    'id' => $modifier->id,
+                    'modifier_id' => $modifier->modifier_id,
+                    'group_name' => $modifier->group_name,
+                    'name' => $modifier->name,
+                    'price' => (float) $modifier->price,
+                    'price_text' => vnd($modifier->price),
+                ])->values(),
+                'modifiers_text' => $item->modifiers
+                    ->map(fn ($modifier) => $modifier->name.((float) $modifier->price > 0 ? ' (+'.vnd($modifier->price).')' : ''))
+                    ->implode(', '),
+            ])->values(),
+        ];
+    }
+}

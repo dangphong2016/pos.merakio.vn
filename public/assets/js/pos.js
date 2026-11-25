@@ -1,0 +1,747 @@
+/* POS SieuThiTraSua — POS interactions */
+(function () {
+    'use strict';
+
+    const money = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + 'đ';
+
+    const initials = (name) => String(name || '?')
+        .trim()
+        .split(/\s+/)
+        .map((w) => w.charAt(0))
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+
+    function toast(message, type) {
+        const stack = document.getElementById('toastStack');
+        if (!stack) return;
+        const el = document.createElement('div');
+        el.className = 'pos-toast' + (type === 'error' ? ' pos-toast--error' : '');
+        el.innerHTML = '<i class="bi ' + (type === 'error' ? 'bi-exclamation-circle' : 'bi-check2-circle') + '"></i><span></span>';
+        el.querySelector('span').textContent = message;
+        stack.appendChild(el);
+        setTimeout(() => {
+            el.style.transition = 'opacity .2s, transform .2s';
+            el.style.opacity = '0';
+            el.style.transform = 'translateY(6px)';
+            setTimeout(() => el.remove(), 220);
+        }, 2600);
+    }
+
+    async function api(method, url, body) {
+        // HTTP method must be uppercase: the Fetch spec only normalises
+        // DELETE/GET/HEAD/OPTIONS/POST/PUT, so lowercase "patch" reaches
+        // nginx as-is and is rejected with 400 Bad Request.
+        const response = await fetch(url, {
+            method: String(method || 'GET').toUpperCase(),
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': window.POS.csrf,
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: body ? JSON.stringify(body) : undefined,
+            credentials: 'same-origin',
+        });
+
+        let data = null;
+        try {
+            data = await response.json();
+        } catch (e) {
+            data = null;
+        }
+
+        if (!response.ok) {
+            const message = (data && (data.message || Object.values(data.errors || {})[0]?.[0])) || 'Có lỗi xảy ra, vui lòng thử lại.';
+            throw new Error(message);
+        }
+
+        return data;
+    }
+
+    function readData(id) {
+        const node = document.getElementById(id);
+        return node ? JSON.parse(node.textContent) : {};
+    }
+
+    window.money = money;
+    window.posToast = toast;
+
+    /* ------------------------------------------------------------- Board */
+
+    window.posBoard = function () {
+        const data = readData('posBoardData');
+
+        return {
+            tables: data.tables || [],
+            takeaways: data.takeaways || [],
+            areas: data.areas || [],
+            stats: data.stats || {},
+            routes: data.routes || {},
+            activeTab: 'all',
+            search: '',
+            takeawayOpen: false,
+            confirmOpen: false,
+            confirmTable: null,
+            opening: false,
+            liveState: 'off',
+            flashIds: {},
+            realtime: null,
+            _flashTimer: null,
+
+            init() {
+                if (new URLSearchParams(location.search).get('tab') === 'takeaway') {
+                    this.activeTab = 'takeaway';
+                }
+
+                this.connectRealtime();
+
+                // Trình duyệt khôi phục trang từ bfcache: mở khóa nút xác nhận.
+                window.addEventListener('pageshow', () => {
+                    this.opening = false;
+                });
+            },
+
+            get liveChipClass() {
+                if (this.liveState === 'connected') return 'chip--green';
+                if (this.liveState === 'error') return 'chip--danger';
+                return 'chip--amber';
+            },
+
+            get liveIcon() {
+                return this.liveState === 'connected' ? 'bi-broadcast' : 'bi-arrow-repeat';
+            },
+
+            get liveLabel() {
+                return {
+                    connected: 'Realtime',
+                    connecting: 'Đang kết nối…',
+                    unavailable: 'Đang kết nối lại…',
+                    error: 'Mất realtime',
+                    off: 'Tắt realtime',
+                }[this.liveState] || this.liveState;
+            },
+
+            /* ------------------------------------------------ realtime */
+
+            connectRealtime() {
+                const cfg = window.POS && window.POS.realtime;
+
+                if (!cfg || !cfg.enabled || typeof window.Pusher === 'undefined') {
+                    this.liveState = 'off';
+                    return;
+                }
+
+                this.liveState = 'connecting';
+
+                const client = new window.Pusher(cfg.key, {
+                    wsHost: cfg.host,
+                    wsPort: cfg.port,
+                    wssPort: cfg.port,
+                    forceTLS: cfg.scheme === 'https',
+                    enabledTransports: ['ws', 'wss'],
+                    cluster: 'mt1',
+                    disableStats: true,
+                });
+
+                this.realtime = client;
+
+                client.connection.bind('state_change', (states) => {
+                    const current = states.current;
+                    if (current === 'connected') {
+                        this.liveState = 'connected';
+                    } else if (current === 'failed' || current === 'disconnected') {
+                        this.liveState = 'error';
+                    } else {
+                        this.liveState = 'unavailable';
+                    }
+                });
+
+                const channel = client.subscribe(cfg.channel || 'pos.board');
+                channel.bind('BoardUpdated', (payload) => this.applyBoard(payload && payload.board));
+            },
+
+            applyBoard(board) {
+                if (!board) return;
+
+                const previous = new Map(this.tables.map((t) => [t.id, t]));
+                const changed = [];
+
+                (board.tables || []).forEach((t) => {
+                    const before = previous.get(t.id);
+                    const beforeOrder = before && before.order;
+                    const nextOrder = t.order;
+
+                    if (!before
+                        || before.status !== t.status
+                        || (beforeOrder ? beforeOrder.id : null) !== (nextOrder ? nextOrder.id : null)
+                        || (beforeOrder ? Number(beforeOrder.total) : 0) !== (nextOrder ? Number(nextOrder.total) : 0)
+                        || (beforeOrder ? Number(beforeOrder.item_count) : 0) !== (nextOrder ? Number(nextOrder.item_count) : 0)) {
+                        changed.push(t.id);
+                    }
+                });
+
+                this.tables = board.tables || [];
+                this.takeaways = board.takeaways || [];
+                if (board.stats) {
+                    this.stats = board.stats;
+                }
+
+                this.markFlash(changed);
+            },
+
+            isFlashing(id) {
+                return this.flashIds[id] === true;
+            },
+
+            markFlash(ids) {
+                if (!ids || !ids.length) return;
+
+                const next = Object.assign({}, this.flashIds);
+                ids.forEach((id) => { next[id] = true; });
+                this.flashIds = next;
+
+                clearTimeout(this._flashTimer);
+                this._flashTimer = setTimeout(() => {
+                    this.flashIds = {};
+                }, 1600);
+            },
+
+            get tabs() {
+                const areaTabs = this.areas.map((area) => ({
+                    key: 'area-' + area.id,
+                    label: area.name,
+                    icon: 'bi-door-open',
+                    count: this.tables.filter((t) => t.area_id === area.id).length,
+                }));
+
+                return [
+                    { key: 'all', label: 'Tất cả', icon: 'bi-grid-3x3-gap', count: this.tables.length },
+                    ...areaTabs,
+                    { key: 'takeaway', label: 'Mang về', icon: 'bi-bag', count: this.takeaways.length },
+                ];
+            },
+
+            get filteredTables() {
+                const keyword = this.search.trim().toLowerCase();
+                let list = this.tables;
+
+                if (this.activeTab.startsWith('area-')) {
+                    const areaId = Number(this.activeTab.replace('area-', ''));
+                    list = list.filter((t) => t.area_id === areaId);
+                }
+
+                if (keyword) {
+                    list = list.filter((t) =>
+                        (t.code || '').toLowerCase().includes(keyword) ||
+                        (t.name || '').toLowerCase().includes(keyword)
+                    );
+                }
+
+                return list;
+            },
+
+            statusClass(status) {
+                return 'status--' + (status || 'available');
+            },
+
+            statusLabel(status) {
+                return {
+                    available: 'Trống',
+                    occupied: 'Có khách',
+                    reserved: 'Đặt trước',
+                }[status] || status;
+            },
+
+            tableUrl(table) {
+                return this.routes.table.replace('__ID__', table.id);
+            },
+
+            /**
+             * Bàn đã có đơn đang mở: vào thẳng đơn (không tạo dữ liệu mới).
+             * Bàn trống / đặt trước: hỏi xác nhận trước khi tạo đơn để tránh nhấn nhầm.
+             */
+            requestOpen(table) {
+                if (!table) return;
+
+                if (table.order) {
+                    window.location.href = this.tableUrl(table);
+                    return;
+                }
+
+                this.confirmTable = table;
+                this.opening = false;
+                this.confirmOpen = true;
+
+                this.$nextTick(() => {
+                    const btn = document.getElementById('confirmTableBtn');
+                    if (btn) btn.focus();
+                });
+            },
+
+            closeConfirm() {
+                if (this.opening) return;
+                this.confirmOpen = false;
+                this.confirmTable = null;
+            },
+
+            confirmOpenTable() {
+                if (!this.confirmOpen || this.opening || !this.confirmTable) return;
+                this.opening = true;
+                window.location.href = this.tableUrl(this.confirmTable);
+            },
+
+            orderUrl(order) {
+                return this.routes.edit.replace('__ID__', order.id);
+            },
+
+            openTakeaway() {
+                this.takeawayOpen = true;
+            },
+        };
+    };
+
+    /* ------------------------------------------------------------- Order */
+
+    window.posOrder = function () {
+        const data = readData('posOrderData');
+
+        return {
+            order: data.order,
+            catalog: data.catalog || [],
+            routes: data.routes || {},
+            lastPayload: null,
+            activeCategory: 0,
+            search: '',
+            pickedProduct: null,
+            pickerVariantId: null,
+            pickedModifiers: {},
+            paymentOpen: false,
+            discountOpen: false,
+            noteOpen: false,
+            payMethod: 'cash',
+            paidAmount: 0,
+            paidResult: null,
+            discountInput: 0,
+            tables: data.tables || [],
+            transferAreas: data.transferAreas || [],
+            transferOpen: false,
+            transferDone: null,
+            transferTableId: null,
+            transferArea: 'all',
+            transferSearch: '',
+            transferring: false,
+            noteForm: {
+                customer_name: data.order?.customer_name || '',
+                customer_phone: data.order?.customer_phone || '',
+                note: data.order?.note || '',
+            },
+            busy: false,
+            paying: false,
+
+            init() {
+                this.paidAmount = Number(this.order.total) || 0;
+
+                if (new URLSearchParams(location.search).get('transfer') === '1' && this.order.table) {
+                    this.openTransfer();
+                    history.replaceState({}, '', location.pathname);
+                }
+            },
+
+            get transferTarget() {
+                return this.tables.find((t) => t.id === this.transferTableId) || null;
+            },
+
+            get transferFiltered() {
+                const keyword = this.transferSearch.trim().toLowerCase();
+                let list = this.tables.filter((t) => !t.is_current);
+
+                if (this.transferArea !== 'all') {
+                    list = list.filter((t) => t.area_id === this.transferArea);
+                }
+
+                if (keyword) {
+                    list = list.filter((t) =>
+                        (t.code || '').toLowerCase().includes(keyword) ||
+                        (t.name || '').toLowerCase().includes(keyword)
+                    );
+                }
+
+                return list;
+            },
+
+            openTransfer() {
+                this.transferDone = null;
+                this.transferTableId = null;
+                this.transferArea = 'all';
+                this.transferSearch = '';
+                this.transferOpen = true;
+            },
+
+            closeTransfer() {
+                this.transferOpen = false;
+                this.transferDone = null;
+            },
+
+            syncTablesAfterTransfer(result) {
+                if (result.from) {
+                    const previous = this.tables.find((t) => t.id === result.from.id);
+                    if (previous) {
+                        const stillOccupied = previous.order_code && previous.order_code !== this.order.code;
+                        previous.status = stillOccupied ? 'occupied' : 'available';
+                        previous.order_code = stillOccupied ? previous.order_code : null;
+                    }
+                }
+
+                this.tables.forEach((t) => {
+                    t.is_current = t.id === result.to?.id;
+                    if (t.id === result.to?.id) {
+                        t.status = 'occupied';
+                        t.order_code = this.order.code;
+                    }
+                });
+            },
+
+            transferDisabled(table) {
+                return table.status !== 'available';
+            },
+
+            transferBadge(table) {
+                return {
+                    available: 'Trống',
+                    occupied: 'Có khách',
+                    reserved: 'Đặt trước',
+                }[table.status] || table.status;
+            },
+
+            async confirmTransfer() {
+                if (!this.transferTarget || this.transferring) return;
+
+                this.transferring = true;
+                try {
+                    const result = await api('post', this.routes.transfer, {
+                        dining_table_id: this.transferTableId,
+                    });
+
+                    this.order = result.order;
+                    this.transferDone = result;
+                    this.syncTablesAfterTransfer(result);
+                    toast(result.message || 'Đã chuyển bàn.');
+                } catch (error) {
+                    toast(error.message, 'error');
+                } finally {
+                    this.transferring = false;
+                }
+            },
+
+            get filteredProducts() {
+                const keyword = this.search.trim().toLowerCase();
+                let products = [];
+
+                this.catalog.forEach((category) => {
+                    if (this.activeCategory === 0 || this.activeCategory === category.id) {
+                        products = products.concat(category.products);
+                    }
+                });
+
+                if (keyword) {
+                    products = products.filter((p) => (p.name || '').toLowerCase().includes(keyword));
+                }
+
+                return products;
+            },
+
+            get sentItems() {
+                return (this.order.items || []).filter((item) => item.is_sent);
+            },
+
+            get quickAmounts() {
+                const total = Number(this.order.total) || 0;
+                const base = [total, 50000, 100000, 200000, 500000];
+                return [...new Set(base.map((n) => Math.ceil(n / 1000) * 1000))].filter((n) => n >= total).slice(0, 5);
+            },
+
+            money,
+            initials,
+
+            async chooseProduct(product) {
+                if (!product.variants || !product.variants.length) {
+                    toast('Món này chưa có giá bán.', 'error');
+                    return;
+                }
+
+                const groups = product.modifier_groups || [];
+
+                if (product.variants.length === 1 && !groups.length) {
+                    await this.addVariant(product.variants[0]);
+                    return;
+                }
+
+                this.openPicker(product);
+            },
+
+            openPicker(product) {
+                this.pickedProduct = product;
+                this.pickerVariantId = product.variants[0]?.id || null;
+
+                const picked = {};
+                (product.modifier_groups || []).forEach((group) => {
+                    const modifiers = group.modifiers || [];
+                    let ids = modifiers.filter((m) => m.is_default).map((m) => m.id);
+
+                    if (!ids.length && Number(group.min_select) > 0) {
+                        ids = modifiers.slice(0, Math.max(1, Number(group.min_select))).map((m) => m.id);
+                    }
+
+                    picked[group.id] = ids;
+                });
+
+                this.pickedModifiers = picked;
+            },
+
+            get pickedGroups() {
+                return this.pickedProduct?.modifier_groups || [];
+            },
+
+            get pickedVariant() {
+                return (this.pickedProduct?.variants || []).find((v) => v.id === this.pickerVariantId) || null;
+            },
+
+            get pickedModifierPrice() {
+                return this.pickedGroups.reduce((total, group) => {
+                    const selected = this.pickedModifiers[group.id] || [];
+                    return total + (group.modifiers || [])
+                        .filter((m) => selected.includes(m.id))
+                        .reduce((sum, m) => sum + Number(m.price || 0), 0);
+                }, 0);
+            },
+
+            get pickedUnitPrice() {
+                return Number(this.pickedVariant?.price || 0) + this.pickedModifierPrice;
+            },
+
+            get pickedUnitPriceText() {
+                return money(this.pickedUnitPrice);
+            },
+
+            isModifierSelected(groupId, modifierId) {
+                return (this.pickedModifiers[groupId] || []).includes(modifierId);
+            },
+
+            toggleModifier(group, modifier) {
+                const current = [...(this.pickedModifiers[group.id] || [])];
+
+                if (group.selection_type === 'single') {
+                    const isOn = current.includes(modifier.id);
+
+                    if (isOn && Number(group.min_select) === 0) {
+                        this.pickedModifiers = { ...this.pickedModifiers, [group.id]: [] };
+                    } else {
+                        this.pickedModifiers = { ...this.pickedModifiers, [group.id]: [modifier.id] };
+                    }
+
+                    return;
+                }
+
+                const index = current.indexOf(modifier.id);
+                if (index >= 0) {
+                    current.splice(index, 1);
+                } else {
+                    const max = Number(group.max_select) || 0;
+                    if (max > 0 && current.length >= max) {
+                        toast('“' + group.name + '” chỉ chọn tối đa ' + max + ' mục.', 'error');
+                        return;
+                    }
+                    current.push(modifier.id);
+                }
+
+                this.pickedModifiers = { ...this.pickedModifiers, [group.id]: current };
+            },
+
+            selectedModifierIds() {
+                return this.pickedGroups.flatMap((group) => this.pickedModifiers[group.id] || []);
+            },
+
+            async addPicked() {
+                const variant = this.pickedVariant;
+                if (!variant) {
+                    toast('Vui lòng chọn phân loại.', 'error');
+                    return;
+                }
+
+                const missing = this.pickedGroups.find((group) =>
+                    Number(group.min_select) > 0 && (this.pickedModifiers[group.id] || []).length < Number(group.min_select)
+                );
+
+                if (missing) {
+                    toast('Vui lòng chọn “' + missing.name + '”.', 'error');
+                    return;
+                }
+
+                const ok = await this.mutate('post', this.routes.items, {
+                    product_variant_id: variant.id,
+                    quantity: 1,
+                    modifiers: this.selectedModifierIds(),
+                }, 'Đã thêm ' + (this.pickedProduct?.name || 'món'));
+
+                if (ok) this.pickedProduct = null;
+            },
+
+            async addVariant(variant) {
+                this.pickedProduct = null;
+                await this.mutate('post', this.routes.items, {
+                    product_variant_id: variant.id,
+                    quantity: 1,
+                    modifiers: [],
+                }, 'Đã thêm ' + variant.name);
+            },
+
+            async adjust(item, delta) {
+                const quantity = Number(item.quantity) + delta;
+                await this.mutate('patch', this.routes.item.replace('__ID__', item.id), { quantity });
+            },
+
+            async removeItem(item) {
+                await this.mutate('delete', this.routes.itemDelete.replace('__ID__', item.id), null, 'Đã xóa món');
+            },
+
+            async editItemNote(item) {
+                const note = window.prompt('Ghi chú cho món "' + item.name + '":', item.note || '');
+                if (note === null) return;
+                await this.mutate('patch', this.routes.item.replace('__ID__', item.id), { note: note || null });
+            },
+
+            async applyDiscount() {
+                const amount = Number(this.discountInput) || 0;
+                await this.mutate('post', this.routes.discount, { discount_amount: amount }, 'Đã cập nhật giảm giá');
+                this.discountOpen = false;
+            },
+
+            async saveNote() {
+                await this.mutate('post', this.routes.note, this.noteForm, 'Đã lưu thông tin đơn');
+                this.noteOpen = false;
+            },
+
+            async confirmOrder() {
+                const hasUnsent = (this.order.items || []).some((item) => !item.is_sent);
+
+                if (!hasUnsent) {
+                    this.printKitchenTicket();
+                    return;
+                }
+
+                const win = window.open('', 'kitchen_ticket', 'width=480,height=820');
+                const ok = await this.mutate('post', this.routes.confirm, {}, 'Đã gửi bếp. Đơn chuyển sang Đang phục vụ.');
+                const url = this.lastPayload?.kitchen_ticket;
+
+                if (ok && url) {
+                    if (win) {
+                        win.location.href = url;
+                    } else {
+                        toast('Đã gửi bếp. Cho phép popup để tự in phiếu bếp.', 'error');
+                    }
+                } else if (win) {
+                    win.close();
+                }
+            },
+
+            openPayment() {
+                if (!this.order.items.length) return;
+                this.paidAmount = Number(this.order.total) || 0;
+                this.payMethod = 'cash';
+                this.paidResult = null;
+                this.paymentOpen = true;
+            },
+
+            async submitPayment() {
+                if (this.paying) return;
+                this.paying = true;
+                try {
+                    const result = await api('post', this.routes.checkout, {
+                        payment_method: this.payMethod,
+                        paid_amount: this.payMethod === 'cash' ? Number(this.paidAmount) : Number(this.order.total),
+                    });
+
+                    this.order = result.order;
+                    this.paidResult = result;
+                    toast('Thanh toán thành công. Tiền thừa: ' + result.change_text);
+                } catch (error) {
+                    toast(error.message, 'error');
+                } finally {
+                    this.paying = false;
+                }
+            },
+
+            printReceipt() {
+                const url = this.paidResult?.receipt || this.routes.receipt;
+                if (!url) return;
+                const win = window.open(url, '_blank', 'width=480,height=820');
+                if (!win) toast('Trình duyệt đã chặn cửa sổ in. Vui lòng cho phép popup.', 'error');
+            },
+
+            printPrebill() {
+                if (!this.order.items.length) {
+                    toast('Đơn chưa có món nào.', 'error');
+                    return;
+                }
+                const win = window.open(this.routes.prebill, '_blank', 'width=480,height=820');
+                if (!win) toast('Trình duyệt đã chặn cửa sổ in. Vui lòng cho phép popup.', 'error');
+            },
+
+            printKitchenTicket() {
+                if (!this.order.items.length) {
+                    toast('Đơn chưa có món nào.', 'error');
+                    return;
+                }
+                const url = this.routes.kitchenTicket;
+                if (!url) return;
+                const win = window.open(url, '_blank', 'width=480,height=820');
+                if (!win) toast('Trình duyệt đã chặn cửa sổ in. Vui lòng cho phép popup.', 'error');
+            },
+
+            printLabels() {
+                if (!this.sentItems.length) {
+                    toast('Chưa có món nào được gửi bếp.', 'error');
+                    return;
+                }
+                const url = this.routes.labels;
+                if (!url) return;
+                const win = window.open(url, '_blank', 'width=420,height=720');
+                if (!win) toast('Trình duyệt đã chặn cửa sổ in. Vui lòng cho phép popup.', 'error');
+            },
+
+            finishPayment() {
+                window.location.href = this.paidResult?.redirect || this.routes.pos;
+            },
+
+            async cancelOrder() {
+                if (!window.confirm('Hủy đơn ' + this.order.code + '? Thao tác này không thể hoàn tác.')) return;
+
+                try {
+                    const result = await api('post', this.routes.cancel, {});
+                    toast('Đã hủy đơn.');
+                    setTimeout(() => { window.location.href = result.redirect || this.routes.pos; }, 700);
+                } catch (error) {
+                    toast(error.message, 'error');
+                }
+            },
+
+            async mutate(method, url, body, successMessage) {
+                if (this.busy) return false;
+                this.busy = true;
+                try {
+                    const result = await api(method, url, body);
+                    this.order = result;
+                    this.lastPayload = result;
+                    if (successMessage) toast(successMessage);
+                    return true;
+                } catch (error) {
+                    toast(error.message, 'error');
+                    return false;
+                } finally {
+                    this.busy = false;
+                }
+            },
+        };
+    };
+})();

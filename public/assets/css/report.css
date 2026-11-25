@@ -1,0 +1,542 @@
+/* ==========================================================================
+   Thống kê doanh số (sales report)
+   ========================================================================== */
+
+.report-page .pos-subtitle {
+    max-width: 720px;
+}
+
+.rp-range-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--pos-line);
+    background: var(--pos-surface);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--pos-muted);
+}
+
+/* ------------------------------------------------------------ Date presets */
+
+.rp-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+
+.rp-preset {
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--pos-line);
+    background: var(--pos-surface);
+    color: var(--pos-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all .15s ease;
+}
+
+.rp-preset:hover {
+    border-color: #e0c9a8;
+    color: var(--pos-brand);
+}
+
+.rp-preset.is-active {
+    background: var(--pos-brand);
+    border-color: var(--pos-brand);
+    color: #fff;
+}
+
+.rp-range-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.rp-range-form input[type="date"] {
+    width: 145px;
+}
+
+.rp-range-form__sep {
+    color: var(--pos-muted);
+    font-size: 12px;
+}
+
+@media (max-width: 720px) {
+    .rp-range-form {
+        margin-left: 0;
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .rp-range-form input[type="date"] {
+        flex: 1 1 40%;
+        min-width: 0;
+        width: auto;
+    }
+}
+
+/* --------------------------------------------------------------- Highlights */
+
+.rp-highlights {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: -4px 0 16px;
+}
+
+.rp-hl {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--pos-surface);
+    border: 1px solid var(--pos-line);
+    font-size: 12.5px;
+    color: var(--pos-muted);
+}
+
+.rp-hl strong {
+    color: var(--pos-ink);
+}
+
+.rp-hl--warning { background: var(--pos-amber-soft); border-color: #f5dfba; color: #b45309; }
+.rp-hl--danger { background: var(--pos-red-soft); border-color: #f6cfcf; color: #b91c1c; }
+.rp-hl--violet { background: var(--pos-violet-soft); border-color: #d9d5fb; color: #4338ca; }
+.rp-hl--green { background: var(--pos-green-soft); border-color: #cdebd9; color: #0b7a44; }
+
+/* -------------------------------------------------------------------- Cards */
+
+.rp-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px;
+    margin-top: 14px;
+    align-items: start;
+}
+
+@media (max-width: 1024px) {
+    .rp-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.rp-card {
+    background: var(--pos-surface);
+    border: 1px solid var(--pos-line);
+    border-radius: var(--pos-radius);
+    box-shadow: var(--pos-shadow-sm);
+    padding: 16px 18px;
+}
+
+.rp-card__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.rp-card__title {
+    font-size: 15px;
+    font-weight: 800;
+    margin: 0;
+    color: var(--pos-ink);
+}
+
+.rp-card__sub {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--pos-muted);
+}
+
+.rp-card__hint {
+    font-size: 11.5px;
+    color: var(--pos-muted);
+    white-space: nowrap;
+}
+
+/* -------------------------------------------------------------------- Charts */
+
+.rp-chart {
+    overflow: hidden;
+}
+
+.rp-chart--scroll {
+    overflow-x: auto;
+    padding-bottom: 4px;
+}
+
+.rp-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 190px;
+}
+
+.rp-bars--daily {
+    min-width: 100%;
+}
+
+.rp-chart--scroll .rp-bars--daily .rp-bar {
+    min-width: 34px;
+    flex: 1 0 34px;
+}
+
+.rp-bars--hourly {
+    height: 150px;
+    gap: 2px;
+}
+
+.rp-bar {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    height: 100%;
+}
+
+.rp-bar__value {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--pos-muted);
+    line-height: 1;
+    height: 11px;
+    white-space: nowrap;
+}
+
+.rp-bar__plot {
+    position: relative;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+}
+
+.rp-bar__fill {
+    display: block;
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 78%;
+    max-width: 30px;
+    min-height: 2px;
+    border-radius: 6px 6px 3px 3px;
+    background: linear-gradient(180deg, #f0a04b, var(--pos-brand));
+    transition: filter .15s ease;
+}
+
+.rp-bars--hourly .rp-bar__fill {
+    width: 70%;
+    max-width: 18px;
+    border-radius: 4px 4px 2px 2px;
+    background: linear-gradient(180deg, #8b8bf5, var(--pos-violet));
+}
+
+.rp-bar:hover .rp-bar__fill {
+    filter: brightness(1.08);
+}
+
+.rp-bar__fill.is-empty {
+    background: #ece7e0;
+}
+
+.rp-bar__label {
+    font-size: 9.5px;
+    color: var(--pos-muted);
+    line-height: 1;
+    white-space: nowrap;
+    transform: rotate(-45deg);
+    transform-origin: center;
+    height: 16px;
+}
+
+.rp-bars--hourly .rp-bar__label {
+    transform: none;
+    font-size: 9px;
+}
+
+@media (max-width: 720px) {
+    .rp-bar__label {
+        transform: none;
+        font-size: 8.5px;
+    }
+}
+
+/* ---------------------------------------------------------------- Payments */
+
+.rp-pay {
+    display: flex;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px dashed var(--pos-line);
+}
+
+.rp-pay:last-of-type {
+    border-bottom: 0;
+}
+
+.rp-pay__icon {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: var(--pos-green-soft);
+    color: #0b7a44;
+    font-size: 15px;
+}
+
+.rp-pay__body {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.rp-pay__top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.rp-pay__label {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.rp-pay__amount {
+    font-size: 13px;
+}
+
+.rp-pay__bar,
+.rp-share {
+    height: 6px;
+    margin: 6px 0 4px;
+    border-radius: 999px;
+    background: #f1ece5;
+    overflow: hidden;
+}
+
+.rp-pay__bar span,
+.rp-share span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #34c98a, var(--pos-green));
+}
+
+.rp-pay__meta {
+    font-size: 11.5px;
+    color: var(--pos-muted);
+}
+
+.rp-channel {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--pos-line);
+    display: grid;
+    gap: 8px;
+}
+
+.rp-channel__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    color: var(--pos-muted);
+}
+
+.rp-channel__row i {
+    margin-right: 6px;
+    color: var(--pos-brand);
+}
+
+.rp-channel__row strong {
+    color: var(--pos-ink);
+}
+
+/* ------------------------------------------------------------------- Tables */
+
+.rp-table-wrap {
+    overflow-x: auto;
+}
+
+.rp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.rp-table th {
+    text-align: left;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    color: var(--pos-muted);
+    font-weight: 700;
+    padding: 0 8px 8px;
+    border-bottom: 1px solid var(--pos-line);
+    white-space: nowrap;
+}
+
+.rp-table td {
+    padding: 9px 8px;
+    border-bottom: 1px solid #f4efe8;
+    vertical-align: middle;
+}
+
+.rp-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.rp-table__share {
+    width: 110px;
+}
+
+.rp-table__share small {
+    color: var(--pos-muted);
+    font-size: 10.5px;
+}
+
+.rp-table__empty {
+    text-align: center;
+    color: var(--pos-muted);
+    padding: 24px 8px !important;
+}
+
+.rp-rank {
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
+    display: inline-grid;
+    place-items: center;
+    font-size: 11.5px;
+    font-weight: 800;
+    background: #f3ede6;
+    color: var(--pos-muted);
+}
+
+.rp-rank--top {
+    background: var(--pos-brand-soft);
+    color: var(--pos-brand);
+}
+
+.rp-prod {
+    display: block;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.rp-prod__meta {
+    display: block;
+    font-size: 10.5px;
+    color: var(--pos-muted);
+}
+
+/* -------------------------------------------------------------------- Staff */
+
+.rp-staff {
+    display: grid;
+    gap: 10px;
+}
+
+.rp-staff__row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 8px 0;
+    border-bottom: 1px dashed var(--pos-line);
+}
+
+.rp-staff__row:last-child {
+    border-bottom: 0;
+}
+
+.rp-staff__avatar {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--pos-violet-soft);
+    color: #4338ca;
+    font-weight: 800;
+    font-size: 13px;
+}
+
+.rp-staff__body {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.rp-staff__top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.rp-staff__name {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.rp-staff__role {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--pos-muted);
+    margin-left: 4px;
+}
+
+.rp-staff__amount {
+    font-size: 13px;
+}
+
+.rp-staff .rp-share span {
+    background: linear-gradient(90deg, #8b8bf5, var(--pos-violet));
+}
+
+.rp-staff__meta {
+    font-size: 11.5px;
+    color: var(--pos-muted);
+}
+
+/* --------------------------------------------------------------- Empty state */
+
+.rp-empty {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    margin-bottom: 14px;
+    border: 1px dashed #e0c9a8;
+    border-radius: 12px;
+    background: var(--pos-brand-soft);
+    color: #92400e;
+    font-size: 13px;
+}
+
+.rp-empty i {
+    font-size: 18px;
+}
+
+.rp-empty p {
+    margin: 0;
+}
+
+.rp-empty-sm {
+    color: var(--pos-muted);
+    font-size: 12.5px;
+    margin: 10px 0;
+}
