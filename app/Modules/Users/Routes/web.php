@@ -1,6 +1,8 @@
 <?php
 
+use App\Modules\Users\Controllers\AccountController;
 use App\Modules\Users\Controllers\AuthController;
+use App\Modules\Users\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->name('auth.')->group(function () {
@@ -15,3 +17,31 @@ Route::prefix('auth')->name('auth.')->group(function () {
         ->middleware('auth')
         ->name('logout');
 });
+
+Route::middleware('auth')->prefix('profile')->name('profile.')->group(function () {
+    Route::post('name', [ProfileController::class, 'updateName'])->name('name');
+    Route::post('password', [ProfileController::class, 'updatePassword'])->name('password');
+});
+
+/*
+ * Quản trị tài khoản nội bộ — chỉ role=admin.
+ *
+ * {user} là id (không dùng route model binding) để tìm được cả tài khoản đã
+ * lưu trữ (soft deleted) khi khôi phục / xóa vĩnh viễn.
+ */
+Route::middleware(['auth', 'admin.only'])
+    ->prefix('admin/users')
+    ->name('admin.users.')
+    ->group(function () {
+        Route::get('/', [AccountController::class, 'index'])->name('index');
+        Route::get('create', [AccountController::class, 'create'])->name('create');
+        Route::post('/', [AccountController::class, 'store'])->name('store');
+
+        Route::get('{user}/edit', [AccountController::class, 'edit'])->whereNumber('user')->name('edit');
+        Route::put('{user}', [AccountController::class, 'update'])->whereNumber('user')->name('update');
+        Route::patch('{user}/status', [AccountController::class, 'toggleStatus'])->whereNumber('user')->name('status');
+
+        Route::delete('{user}', [AccountController::class, 'archive'])->whereNumber('user')->name('archive');
+        Route::patch('{user}/restore', [AccountController::class, 'restore'])->whereNumber('user')->name('restore');
+        Route::delete('{user}/purge', [AccountController::class, 'purge'])->whereNumber('user')->name('purge');
+    });

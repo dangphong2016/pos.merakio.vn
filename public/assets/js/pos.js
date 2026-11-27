@@ -28,21 +28,83 @@
         }, 2600);
     }
 
+    /**
+     * Tiếng "kaching" phát khi thanh toán thành công.
+     * Trình duyệt chỉ cho phát audio sau thao tác của người dùng, nên ta
+     * mở khoá audio ngay lần chạm/nhấn phím đầu tiên trên trang.
+     */
+    const checkoutSound = (() => {
+        const src = '/assets/sounds/checkout-success.mp3';
+        let audio = null;
+        let unlocked = false;
+
+        const el = () => {
+            if (!audio) {
+                audio = new Audio(src);
+                audio.preload = 'auto';
+                audio.volume = 0.9;
+            }
+            return audio;
+        };
+
+        const unlock = () => {
+            if (unlocked) return;
+            unlocked = true;
+            document.removeEventListener('pointerdown', unlock, true);
+            document.removeEventListener('keydown', unlock, true);
+
+            const a = el();
+            a.muted = true;
+            const p = a.play();
+            if (p && p.then) {
+                p.then(() => { a.pause(); a.currentTime = 0; a.muted = false; })
+                    .catch(() => { a.muted = false; });
+            } else {
+                a.pause();
+                a.currentTime = 0;
+                a.muted = false;
+            }
+        };
+
+        document.addEventListener('pointerdown', unlock, true);
+        document.addEventListener('keydown', unlock, true);
+
+        return {
+            play() {
+                const a = el();
+                try { a.currentTime = 0; } catch (e) { /* ignore */ }
+                a.muted = false;
+                const p = a.play();
+                if (p && p.catch) p.catch(() => {});
+            },
+        };
+    })();
+
     async function api(method, url, body) {
+        if (navigator.onLine === false) {
+            throw new Error('Mất kết nối mạng. Kiểm tra Wi-Fi/Internet rồi thử lại.');
+        }
+
         // HTTP method must be uppercase: the Fetch spec only normalises
         // DELETE/GET/HEAD/OPTIONS/POST/PUT, so lowercase "patch" reaches
         // nginx as-is and is rejected with 400 Bad Request.
-        const response = await fetch(url, {
-            method: String(method || 'GET').toUpperCase(),
-            headers: {
-                'Accept': 'application/json',
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': window.POS.csrf,
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-            body: body ? JSON.stringify(body) : undefined,
-            credentials: 'same-origin',
-        });
+        let response;
+        try {
+            response = await fetch(url, {
+                method: String(method || 'GET').toUpperCase(),
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': window.POS.csrf,
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: body ? JSON.stringify(body) : undefined,
+                credentials: 'same-origin',
+            });
+        } catch (error) {
+            // fetch chỉ reject khi lỗi mạng (mất Wi-Fi, server không tới được).
+            throw new Error('Mất kết nối mạng hoặc máy chủ không phản hồi. Thao tác chưa được lưu, vui lòng thử lại.');
+        }
 
         let data = null;
         try {
@@ -64,6 +126,13 @@
         return node ? JSON.parse(node.textContent) : {};
     }
 
+    /** Người dùng đang gõ trong ô nhập — không chặn phím tắt toàn cục. */
+    const isTyping = (el) => {
+        if (!el || !el.tagName) return false;
+        const tag = el.tagName.toLowerCase();
+        return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable === true;
+    };
+
     window.money = money;
     window.posToast = toast;
 
@@ -80,6 +149,7 @@
             routes: data.routes || {},
             activeTab: 'all',
             search: '',
+            shortcutsOpen: false,
             takeawayOpen: false,
             confirmOpen: false,
             confirmTable: null,
@@ -88,6 +158,7 @@
             flashIds: {},
             realtime: null,
             _flashTimer: null,
+            _shortcutsBound: false,
 
             init() {
                 if (new URLSearchParams(location.search).get('tab') === 'takeaway') {
@@ -95,11 +166,84 @@
                 }
 
                 this.connectRealtime();
+                this.bindShortcuts();
 
                 // Trình duyệt khôi phục trang từ bfcache: mở khóa nút xác nhận.
                 window.addEventListener('pageshow', () => {
                     this.opening = false;
                 });
+            },
+
+            /**
+             * Phím tắt sơ đồ bàn: "/" tìm bàn, Enter mở bàn đầu tiên
+             * trong kết quả, Esc đóng hộp thoại, "?" xem bảng phím tắt.
+             */
+            bindShortcuts() {
+                if (this._shortcutsBound) return;
+                this._shortcutsBound = true;
+
+                window.addEventListener('keydown', (event) => {
+                    const key = event.key;
+
+                    if (key === 'Escape') {
+                        if (this.shortcutsOpen) { this.shortcutsOpen = false; return; }
+                        if (this.confirmOpen) { this.closeConfirm(); return; }
+                        if (this.takeawayOpen) { this.takeawayOpen = false; return; }
+
+                        // Đang gõ tìm bàn: Esc xóa từ khóa và thoát ô nhập.
+                        if (isTyping(event.target)) {
+                            if (event.target === this.$refs.tableSearch) this.search = '';
+                            event.target.blur();
+                        }
+                        return;
+                    }
+
+                    if (this.confirmOpen) {
+                        if (key === 'Enter') {
+                            event.preventDefault();
+                            this.confirmOpenTable();
+                        }
+                        return;
+                    }
+
+                    if (this.takeawayOpen || this.shortcutsOpen) return;
+
+                    if (isTyping(event.target)) {
+                        // Enter trong ô tìm bàn: mở ngay bàn đầu tiên tìm được.
+                        if (key === 'Enter' && event.target === this.$refs.tableSearch) {
+                            const first = this.filteredTables[0];
+                            if (first) {
+                                event.preventDefault();
+                                this.requestOpen(first);
+                            }
+                        }
+                        return;
+                    }
+
+                    if (key === '?') {
+                        event.preventDefault();
+                        this.shortcutsOpen = true;
+                        return;
+                    }
+
+                    if (key === '/') {
+                        event.preventDefault();
+                        const input = this.$refs.tableSearch;
+                        if (input) {
+                            input.focus();
+                            input.select();
+                        }
+                    }
+                });
+            },
+
+            get shortcutRows() {
+                return [
+                    { keys: ['/'], label: 'Tìm bàn theo mã hoặc tên' },
+                    { keys: ['Enter'], label: 'Mở bàn đầu tiên trong kết quả tìm' },
+                    { keys: ['Esc'], label: 'Đóng hộp thoại đang mở' },
+                    { keys: ['?'], label: 'Xem bảng phím tắt' },
+                ];
             },
 
             get liveChipClass() {
@@ -316,8 +460,14 @@
             pickedProduct: null,
             pickerVariantId: null,
             pickedModifiers: {},
+            selectedItemId: null,
+            shortcutsOpen: false,
             paymentOpen: false,
             discountOpen: false,
+            promotionOpen: false,
+            promotions: [],
+            promotionLoading: false,
+            promotionBusy: false,
             noteOpen: false,
             payMethod: 'cash',
             paidAmount: 0,
@@ -326,6 +476,7 @@
             discountReason: '',
             tables: data.tables || [],
             transferAreas: data.transferAreas || [],
+            checkoutBlocked: !!data.checkoutBlocked,
             transferOpen: false,
             transferDone: null,
             transferTableId: null,
@@ -339,6 +490,7 @@
             },
             busy: false,
             paying: false,
+            _shortcutsBound: false,
 
             init() {
                 this.paidAmount = Number(this.order.total) || 0;
@@ -352,48 +504,210 @@
             },
 
             /**
-             * Phím tắt quầy thu ngân: F2 thanh toán, F3 gửi bếp, F4 in tạm tính,
-             * "/" tìm món, Esc đóng hộp thoại đang mở.
+             * Phím tắt quầy thu ngân:
+             *   F2 thanh toán (đang mở hộp thoại: xác nhận luôn)
+             *   F3 gửi bếp / cập nhật đơn
+             *   F4 in tạm tính
+             *   /  focus ô tìm món
+             *   + / =  tăng số lượng món đang chọn
+             *   - / _  giảm số lượng món đang chọn
+             *   ↑ / ↓  chọn món trong đơn
+             *   Delete xóa món đang chọn
+             *   Esc đóng hộp thoại đang mở, ? xem bảng phím tắt
              */
             bindShortcuts() {
-                window.addEventListener('keydown', (event) => {
-                    const tag = (event.target?.tagName || '').toLowerCase();
-                    const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || event.target?.isContentEditable;
+                if (this._shortcutsBound) return;
+                this._shortcutsBound = true;
 
-                    if (event.key === 'Escape') {
-                        if (this.paymentOpen) { this.paymentOpen = false; return; }
+                window.addEventListener('keydown', (event) => {
+                    const key = event.key;
+
+                    if (key === 'Escape') {
+                        if (this.shortcutsOpen) { this.shortcutsOpen = false; return; }
+                        if (this.paymentOpen) {
+                            if (this.paidResult) { this.finishPayment(); } else { this.paymentOpen = false; }
+                            return;
+                        }
+                        if (this.promotionOpen) { this.promotionOpen = false; return; }
                         if (this.discountOpen) { this.discountOpen = false; return; }
                         if (this.noteOpen) { this.noteOpen = false; return; }
                         if (this.transferOpen) { this.closeTransfer(); return; }
                         if (this.pickedProduct) { this.pickedProduct = null; return; }
+
+                        // Đang gõ tìm món: Esc xóa từ khóa và thoát ô nhập để phím tắt hoạt động lại.
+                        if (isTyping(event.target)) {
+                            if (event.target === this.$refs.search) this.search = '';
+                            event.target.blur();
+                        }
                         return;
                     }
 
-                    if (typing || this.busy) return;
-
-                    if (event.key === '/') {
-                        event.preventDefault();
-                        document.querySelector('.toolbar input[type="search"]')?.focus();
+                    // Hộp thoại thanh toán: F2 xác nhận, Enter trong ô tiền cũng xác nhận.
+                    if (this.paymentOpen) {
+                        if (key === 'F2' && !this.paidResult) {
+                            event.preventDefault();
+                            this.submitPayment();
+                        }
                         return;
                     }
 
-                    if (event.key === 'F2') {
+                    if (this.modalOpen) return;
+
+                    // Phím chức năng luôn hoạt động, kể cả khi đang gõ ở ô tìm món.
+                    if (key === 'F2') {
                         event.preventDefault();
                         this.openPayment();
                         return;
                     }
 
-                    if (event.key === 'F3') {
+                    if (key === 'F3') {
                         event.preventDefault();
                         this.confirmOrder();
                         return;
                     }
 
-                    if (event.key === 'F4') {
+                    if (key === 'F4') {
                         event.preventDefault();
                         this.printPrebill();
+                        return;
+                    }
+
+                    if (isTyping(event.target)) {
+                        // Enter trong ô tìm món: thêm ngay món đầu tiên trong kết quả.
+                        if (key === 'Enter' && event.target === this.$refs.search) {
+                            event.preventDefault();
+                            this.addFirstResult();
+                        }
+                        return;
+                    }
+
+                    if (key === '?') {
+                        event.preventDefault();
+                        this.shortcutsOpen = true;
+                        return;
+                    }
+
+                    if (key === '/') {
+                        event.preventDefault();
+                        this.focusSearch();
+                        return;
+                    }
+
+                    if (key === '+' || key === '=') {
+                        event.preventDefault();
+                        this.adjustSelected(1);
+                        return;
+                    }
+
+                    if (key === '-' || key === '_') {
+                        event.preventDefault();
+                        this.adjustSelected(-1);
+                        return;
+                    }
+
+                    if (key === 'ArrowDown') {
+                        event.preventDefault();
+                        this.moveSelection(1);
+                        return;
+                    }
+
+                    if (key === 'ArrowUp') {
+                        event.preventDefault();
+                        this.moveSelection(-1);
+                        return;
+                    }
+
+                    if (key === 'Delete') {
+                        event.preventDefault();
+                        this.removeSelected();
                     }
                 });
+            },
+
+            get modalOpen() {
+                return this.paymentOpen || this.promotionOpen || this.discountOpen
+                    || this.noteOpen || this.transferOpen || !!this.pickedProduct || this.shortcutsOpen;
+            },
+
+            get shortcutRows() {
+                return [
+                    { keys: ['F2'], label: 'Thanh toán (đang mở: xác nhận thanh toán)' },
+                    { keys: ['F3'], label: 'Gửi bếp / cập nhật đơn' },
+                    { keys: ['F4'], label: 'In tạm tính' },
+                    { keys: ['/'], label: 'Tìm món' },
+                    { keys: ['Enter'], label: 'Thêm món đầu tiên khi đang ở ô tìm món' },
+                    { keys: ['+', '−'], label: 'Tăng / giảm số lượng món đang chọn' },
+                    { keys: ['↑', '↓'], label: 'Chọn món trong đơn' },
+                    { keys: ['Delete'], label: 'Xóa món đang chọn' },
+                    { keys: ['Esc'], label: 'Đóng hộp thoại đang mở' },
+                    { keys: ['?'], label: 'Xem bảng phím tắt' },
+                ];
+            },
+
+            focusSearch() {
+                const input = this.$refs.search;
+                if (!input) return;
+                input.focus();
+                input.select();
+            },
+
+            /** Món đang được chọn (bằng chuột hoặc phím ↑/↓). */
+            get selectedItem() {
+                return (this.order.items || []).find((item) => item.id === this.selectedItemId) || null;
+            },
+
+            /** Món nhận lệnh +/-: món đang chọn, nếu chưa chọn thì món thêm gần nhất. */
+            get quantityTarget() {
+                if (this.selectedItem) return this.selectedItem;
+                const items = this.order.items || [];
+                return items.length ? items[items.length - 1] : null;
+            },
+
+            selectItem(id) {
+                this.selectedItemId = id;
+            },
+
+            moveSelection(step) {
+                const items = this.order.items || [];
+                if (!items.length) return;
+
+                const index = items.findIndex((item) => item.id === this.selectedItemId);
+                const next = index === -1
+                    ? (step > 0 ? 0 : items.length - 1)
+                    : Math.min(items.length - 1, Math.max(0, index + step));
+
+                this.selectedItemId = items[next].id;
+                this.$nextTick(() => {
+                    const el = document.querySelector('.cart-item.is-selected');
+                    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+                });
+            },
+
+            async adjustSelected(delta) {
+                const item = this.quantityTarget;
+                if (!item || this.busy) return;
+
+                // Hiển thị rõ món nào đang được +/- tác động.
+                if (this.selectedItemId !== item.id) this.selectedItemId = item.id;
+
+                await this.adjust(item, delta);
+            },
+
+            async removeSelected() {
+                // Chỉ xóa khi có món đang chọn rõ ràng — tránh Delete xóa nhầm món cuối.
+                const item = this.selectedItem;
+                if (!item || this.busy) return;
+                await this.removeItem(item);
+            },
+
+            async addFirstResult() {
+                const first = this.filteredProducts[0];
+                if (!first) {
+                    toast('Không tìm thấy món phù hợp.', 'error');
+                    return;
+                }
+                await this.chooseProduct(first);
+                this.$nextTick(() => this.focusSearch());
             },
 
             get transferTarget() {
@@ -645,12 +959,29 @@
             },
 
             async adjust(item, delta) {
+                if (!item || this.busy) return;
+
                 const quantity = Number(item.quantity) + delta;
+
+                // Giảm về 0: bỏ món luôn thay vì báo lỗi — thu ngân thao tác nhanh hơn.
+                if (quantity < 1) {
+                    await this.removeItem(item);
+                    return;
+                }
+
                 await this.mutate('patch', this.routes.item.replace('__ID__', item.id), { quantity });
             },
 
             async removeItem(item) {
-                await this.mutate('delete', this.routes.itemDelete.replace('__ID__', item.id), null, 'Đã xóa món');
+                const items = this.order.items || [];
+                const index = items.findIndex((row) => row.id === item.id);
+                const fallback = items[index + 1] || items[index - 1] || null;
+
+                const ok = await this.mutate('delete', this.routes.itemDelete.replace('__ID__', item.id), null, 'Đã xóa món');
+
+                if (ok && this.selectedItemId === item.id) {
+                    this.selectedItemId = fallback ? fallback.id : null;
+                }
             },
 
             async editItemNote(item) {
@@ -686,6 +1017,65 @@
                 this.noteOpen = false;
             },
 
+            /* ------------------------------------------- promotions */
+
+            async openPromotions() {
+                this.promotionOpen = true;
+                await this.loadPromotions();
+            },
+
+            async loadPromotions() {
+                if (!this.routes.promotions) return;
+
+                this.promotionLoading = true;
+                try {
+                    const result = await api('get', this.routes.promotions);
+                    this.promotions = result.promotions || [];
+                    if (result.order) {
+                        this.order = result.order;
+                        this.lastPayload = result.order;
+                    }
+                } catch (error) {
+                    toast(error.message, 'error');
+                } finally {
+                    this.promotionLoading = false;
+                }
+            },
+
+            async applyPromotion(promotion) {
+                if (this.promotionBusy || !promotion.applicable) return;
+
+                this.promotionBusy = true;
+                try {
+                    const result = await api('post', this.routes.promotions, { promotion_id: promotion.id });
+                    this.order = result;
+                    this.lastPayload = result;
+                    if (result.promotions) this.promotions = result.promotions;
+                    toast('Đã áp dụng ' + promotion.code);
+                } catch (error) {
+                    toast(error.message, 'error');
+                } finally {
+                    this.promotionBusy = false;
+                }
+            },
+
+            async removePromotion() {
+                if (this.promotionBusy) return;
+
+                this.promotionBusy = true;
+                try {
+                    const result = await api('delete', this.routes.promotions);
+                    this.order = result;
+                    this.lastPayload = result;
+                    if (result.promotions) this.promotions = result.promotions;
+                    toast('Đã bỏ khuyến mãi');
+                } catch (error) {
+                    toast(error.message, 'error');
+                } finally {
+                    this.promotionBusy = false;
+                }
+            },
+
             async confirmOrder() {
                 const hasUnsent = (this.order.items || []).some((item) => !item.is_sent);
 
@@ -711,10 +1101,22 @@
 
             openPayment() {
                 if (!this.order.items.length) return;
+                if (this.checkoutBlocked) {
+                    toast('Bạn chưa mở ca làm việc. Mở ca trước khi thu tiền để doanh thu được tính đúng ca.', 'error');
+                    return;
+                }
                 this.paidAmount = Number(this.order.total) || 0;
                 this.payMethod = 'cash';
                 this.paidResult = null;
                 this.paymentOpen = true;
+
+                // Sẵn sàng cho thu ngân: bôi đenô tiền khách đưa, gõ số rồi Enter/F2.
+                this.$nextTick(() => {
+                    const input = this.$refs.paidInput;
+                    if (!input) return;
+                    input.focus();
+                    input.select();
+                });
             },
 
             async submitPayment() {
@@ -728,6 +1130,7 @@
 
                     this.order = result.order;
                     this.paidResult = result;
+                    checkoutSound.play();
                     toast('Thanh toán thành công. Tiền thừa: ' + result.change_text);
                 } catch (error) {
                     toast(error.message, 'error');
@@ -779,6 +1182,8 @@
             },
 
             async cancelOrder() {
+                if (this.busy) return;
+
                 const reason = window.prompt(
                     'Hủy đơn ' + this.order.code + '. Nhập lý do hủy (bắt buộc):',
                     ''
@@ -791,12 +1196,15 @@
                     return;
                 }
 
+                this.busy = true;
                 try {
                     const result = await api('post', this.routes.cancel, { reason: reason.trim() });
                     toast('Đã hủy đơn.');
                     setTimeout(() => { window.location.href = result.redirect || this.routes.pos; }, 700);
                 } catch (error) {
                     toast(error.message, 'error');
+                } finally {
+                    this.busy = false;
                 }
             },
 
@@ -808,6 +1216,7 @@
                     this.order = result;
                     this.lastPayload = result;
                     if (successMessage) toast(successMessage);
+                    if (result.promotion_notice) toast(result.promotion_notice, 'error');
                     return true;
                 } catch (error) {
                     toast(error.message, 'error');

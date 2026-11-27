@@ -1,0 +1,72 @@
+# Module Product — Quản lý sản phẩm / thực đơn POS
+
+Quản trị menu cho app POS: sản phẩm, biến thể, công thức pha chế và danh mục món.
+Chỉ tài khoản `role=admin` được truy cập (`auth` + `admin.only`).
+
+## Bảng dữ liệu
+
+| Bảng | Vai trò |
+| --- | --- |
+| `products` | Món bán. `type` = `recipe` (pha chế) \| `direct` (bán trực tiếp) \| `none` (không quản kho). |
+| `product_categories` | Danh mục món (Trà sữa, Cà phê, Topping…). |
+| `product_variants` | Biến thể của món (Size M/S/L…). Mỗi sản phẩm bắt buộc ≥ 1 biến thể. |
+| `product_variant_recipes` | Công thức của từng biến thể: `ingredient_id`, `unit_id`, `quantity` và `base_quantity` quy về đơn vị cơ sở. |
+| `product_modifier_group` | Gán nhóm tùy chọn (topping, mức đường…) cho sản phẩm. |
+
+`base_quantity = quantity × conversion_factor`, lấy hệ số từ `ingredient_units`
+(đơn vị cơ sở của nguyên liệu có hệ số 1). Dùng để trừ kho và tính giá vốn:
+`base_quantity × ingredients.reference_price`.
+
+## Cấu hình upload ảnh
+
+`config/uploads.php` đọc từ `.env`:
+
+```
+UPLOAD_DIR=public/uploads                                  # thư mục gốc (tương đối base_path hoặc tuyệt đối)
+UPLOAD_BASE_URL=https://dev_admin.sieuthitrasua.vn/uploads  # URL công khai
+PRODUCT_IMAGE_DIR=products                                  # thư mục con ảnh sản phẩm
+PRODUCT_VARIANT_IMAGE_DIR=variants                          # thư mục con ảnh biến thể
+# PRODUCT_IMAGE_BASE_URL / PRODUCT_VARIANT_IMAGE_BASE_URL   # (tuỳ chọn) ghi đè base URL từng loại
+```
+
+Dev hiện tại dùng chung thư mục `public/uploads` của app admin
+(`D:/www/admin.sieuthitrasua.vn/public/uploads`) nên ảnh phục vụ đúng domain
+`dev_admin.sieuthitrasua.vn`. Khi triển khai độc lập, đổi `UPLOAD_DIR` về
+`public/uploads` của app này.
+
+Giá trị lưu trong DB là đường dẫn tương đối `products/<file>` hoặc
+`variants/<file>`; URL đầy đủ do `App\Modules\Product\Support\ImageStore::url()`
+ghép từ `UPLOAD_BASE_URL`. Ảnh cũ dạng URL tuyệt đối được giữ nguyên.
+
+## Luồng xử lý
+
+- `ProductController` — CRUD sản phẩm, đồng bộ biến thể + công thức, gán nhóm tùy chọn.
+  Ảnh mới lưu trước, transaction DB sau; lỗi thì xóa ảnh vừa lưu. Ảnh cũ bị thay/xóa
+  được dọn sau khi commit.
+- `ProductCategoryController` — CRUD danh mục, chặn xóa khi còn sản phẩm.
+- `ProductRequest` — chuẩn hóa mã tự sinh (`SP###`), giá, định lượng; validate
+  ≥ 1 biến thể, mỗi biến thể recipe phải có ≥ 1 nguyên liệu, đơn vị phải thuộc
+  nguyên liệu đã chọn, tên biến thể không trùng (không phân biệt hoa thường).
+- Chuyển `type` khỏi `recipe` sẽ xóa công thức của mọi biến thể.
+
+## Routes
+
+`/admin/products` (index/create/store/edit/update/status/destroy/restore) và
+`/admin/products/categories`; cập nhật nhanh giá biến thể:
+`PATCH /admin/products/{product}/variants/{variant}/price` — xem `Routes/web.php`.
+
+## Lưu trữ & toàn vẹn dữ liệu
+
+Sản phẩm/biến thể dùng **soft delete**: xóa = lưu trữ, không mất liên kết với
+`order_items`, `stocks`, `stock_logs` hay công thức. Chặn lưu trữ khi sản phẩm
+còn nằm trong đơn chưa thanh toán. Chi tiết: `docs/product-data-integrity.md`.
+
+## Ghi chú UI
+
+- Blade + Alpine; component `window.productForm` khai báo trong `Views/form.blade.php`.
+- Lựa chọn nguyên liệu/đơn vị được render sẵn phía server (`@foreach`) thay vì `x-for`
+  trong `<select>`: option có sẵn ngay khi Alpine khởi tạo nên `x-model` chọn đúng giá trị.
+  Đơn vị không thuộc nguyên liệu bị `x-bind:disabled`; khi đổi nguyên liệu, JS tự chọn
+  đơn vị hợp lệ đầu tiên. (Nếu dùng `x-for` trong `<select>`, giá trị ban đầu sẽ rỗng và
+  form có thể submit sai.)
+- CSS: `public/assets/css/product.css` (prefix `pd-`).

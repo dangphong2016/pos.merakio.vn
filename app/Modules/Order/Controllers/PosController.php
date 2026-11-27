@@ -13,6 +13,7 @@ use App\Modules\Order\Support\BoardState;
 use App\Modules\Order\Support\OrderPayload;
 use App\Modules\Shift\Models\Shift;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -31,11 +32,14 @@ class PosController extends Controller
             'stats' => $board['stats'],
             'serverTime' => now()->toIso8601String(),
             'activeShift' => Shift::activeFor(auth()->id()),
+            'takeawayChannels' => Order::channels(Order::TAKEAWAY_CHANNELS),
         ]);
     }
 
     public function openTable(DiningTable $table): RedirectResponse
     {
+        abort_unless($table->is_active, 404, 'Bàn này đang tạm ẩn, không thể mở đơn.');
+
         // Khóa dòng bàn: hai quầy bấm cùng lúc không thể tạo ra hai đơn cho cùng một bàn.
         [$order, $created] = DB::transaction(function () use ($table) {
             $locked = DiningTable::query()->lockForUpdate()->findOrFail($table->id);
@@ -50,13 +54,37 @@ class PosController extends Controller
                 return [$existing, false];
             }
 
-            $order = Order::createWithCode([
-                'type' => Order::TYPE_DINE_IN,
-                'dining_table_id' => $locked->id,
-                'status' => Order::STATUS_DRAFT,
-                'created_by' => auth()->id(),
-                'shift_id' => Shift::activeFor(auth()->id())?->id,
-            ]);
+            try {
+                $order = Order::createWithCode([
+                    'type' => Order::TYPE_DINE_IN,
+                    'source' => Order::SOURCE_POS,
+                    'channel' => Order::CHANNEL_DINE_IN,
+                    'channel_type' => Order::CHANNEL_TYPE_OFFLINE,
+                    'dining_table_id' => $locked->id,
+                    'status' => Order::STATUS_DRAFT,
+                    'created_by' => auth()->id(),
+                    'shift_id' => Shift::activeFor(auth()->id())?->id,
+                ]);
+            } catch (QueryException $e) {
+                // Backstop: unique index orders_open_table_unique chặn đơn mở thứ hai.
+                // Nếu một luồng khác vừa tạo đơn trước, dùng lại đơn đó thay vì báo lỗi.
+                if (! Order::isDuplicateOpenTable($e)) {
+                    throw $e;
+                }
+
+                $existing = Order::query()
+                    ->where('dining_table_id', $locked->id)
+                    ->open()
+                    ->latest('id')
+                    ->lockForUpdate() // đọc bản mới nhất, bỏ qua snapshot REPEATABLE READ
+                    ->first();
+
+                if (! $existing) {
+                    throw $e;
+                }
+
+                return [$existing, false];
+            }
 
             $locked->update(['status' => 'occupied']);
 
@@ -83,13 +111,20 @@ class PosController extends Controller
     public function storeTakeaway(Request $request): RedirectResponse
     {
         $data = $request->validate([
+            'channel' => ['nullable', 'string', 'in:'.implode(',', Order::TAKEAWAY_CHANNELS)],
             'customer_name' => ['nullable', 'string', 'max:150'],
             'customer_phone' => ['nullable', 'string', 'max:30'],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
+        // Không chọn kênh = khách ghé mua tại quầy (offline), giữ thao tác 2 bước cũ.
+        $channel = $data['channel'] ?? Order::CHANNEL_TAKEAWAY;
+
         $order = Order::createWithCode([
             'type' => Order::TYPE_TAKEAWAY,
+            'source' => Order::SOURCE_POS,
+            'channel' => $channel,
+            'channel_type' => Order::channelGroup($channel),
             'status' => Order::STATUS_DRAFT,
             'customer_name' => $data['customer_name'] ?? null,
             'customer_phone' => $data['customer_phone'] ?? null,
@@ -100,10 +135,12 @@ class PosController extends Controller
 
         ActivityLogger::log(
             'order.create',
-            'Tạo đơn mang về '.$order->code,
+            'Tạo đơn mang về '.$order->code.' – kênh: '.$order->channel_label,
             [
                 'order' => $order,
                 'meta' => [
+                    'channel' => $order->channel,
+                    'channel_type' => $order->channel_type,
                     'customer' => $order->customer_name,
                     'phone' => $order->customer_phone,
                 ],
@@ -144,7 +181,7 @@ class PosController extends Controller
             'products' => $category->products->map(fn ($product) => [
                 'id' => $product->id,
                 'name' => $product->name,
-                'image' => $product->image,
+                'image' => $product->image_url,
                 'variants' => $product->variants->map(fn ($variant) => [
                     'id' => $variant->id,
                     'name' => $variant->name,
@@ -170,6 +207,7 @@ class PosController extends Controller
 
         $transferTables = DiningTable::query()
             ->with(['area:id,name', 'openOrder:id,dining_table_id,code'])
+            ->where('is_active', true)
             ->orderBy('area_id')
             ->orderBy('sort_order')
             ->get()
@@ -191,6 +229,12 @@ class PosController extends Controller
             ->orderBy('sort_order')
             ->get(['id', 'name', 'code']);
 
+        // Ca để thu tiền: ca đang mở của đơn, nếu không có thì ca đang mở của người dùng.
+        $orderShift = $order->shift_id ? Shift::query()->find($order->shift_id) : null;
+        $checkoutShift = ($orderShift && $orderShift->isOpen())
+            ? $orderShift
+            : Shift::activeFor(auth()->id());
+
         return view('order::pos.order', [
             'order' => $order->load(['items', 'table.area']),
             'orderPayload' => OrderPayload::make($order),
@@ -198,6 +242,7 @@ class PosController extends Controller
             'categories' => $categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])->values(),
             'transferTables' => $transferTables,
             'transferAreas' => $transferAreas,
+            'checkoutShift' => $checkoutShift,
         ]);
     }
 }

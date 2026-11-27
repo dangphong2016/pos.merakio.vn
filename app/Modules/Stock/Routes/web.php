@@ -1,0 +1,46 @@
+<?php
+
+use App\Modules\Stock\Controllers\InventoryController;
+use App\Modules\Stock\Controllers\IssueController;
+use App\Modules\Stock\Controllers\MovementController;
+use App\Modules\Stock\Controllers\ReceiptController;
+use App\Modules\Stock\Controllers\SupplierController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * Quản lý kho: tồn kho, phiếu nhập, phiếu xuất và nhật ký biến động.
+ * CHỈ tài khoản role=admin được xem và thao tác toàn bộ module này.
+ * Các role khác (manager, staff, kitchen) bị chặn ở cả route lẫn menu.
+ */
+Route::middleware(['auth', 'admin.only'])
+    ->prefix('admin/stock')
+    ->name('admin.stock.')
+    ->group(function () {
+        Route::get('/', [InventoryController::class, 'index'])->name('inventory');
+        Route::post('adjust', [InventoryController::class, 'adjust'])->name('adjust');
+        Route::post('threshold', [InventoryController::class, 'threshold'])->name('threshold');
+
+        Route::get('receipts', [ReceiptController::class, 'index'])->name('receipts.index');
+        Route::get('receipts/create', [ReceiptController::class, 'create'])->name('receipts.create');
+        Route::post('receipts', [ReceiptController::class, 'store'])->name('receipts.store');
+        Route::get('receipts/{receipt}', [ReceiptController::class, 'show'])->name('receipts.show');
+
+        Route::get('issues', [IssueController::class, 'index'])->name('issues.index');
+        Route::get('issues/create', [IssueController::class, 'create'])->name('issues.create');
+        Route::post('issues', [IssueController::class, 'store'])->name('issues.store');
+        Route::get('issues/{issue}', [IssueController::class, 'show'])->name('issues.show');
+
+        Route::get('movements', [MovementController::class, 'index'])->name('movements.index');
+
+        Route::prefix('suppliers')
+            ->name('suppliers.')
+            ->group(function () {
+                Route::get('/', [SupplierController::class, 'index'])->name('index');
+                Route::get('create', [SupplierController::class, 'create'])->name('create');
+                Route::post('/', [SupplierController::class, 'store'])->name('store');
+                Route::get('{supplier}/edit', [SupplierController::class, 'edit'])->name('edit');
+                Route::put('{supplier}', [SupplierController::class, 'update'])->name('update');
+                Route::patch('{supplier}/status', [SupplierController::class, 'status'])->name('status');
+                Route::delete('{supplier}', [SupplierController::class, 'destroy'])->name('destroy');
+            });
+    });

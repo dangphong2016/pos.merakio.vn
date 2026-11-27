@@ -3,8 +3,20 @@
 @section('title', 'Đơn ' . $order->code)
 
 @section('content')
-<div class="order-shell" x-data="posOrder()" x-init="init()">
+<div class="order-shell" x-data="posOrder()">
     <main class="order-main">
+        @if (! $checkoutShift)
+            <div class="pos-shift-banner mb-2">
+                <i class="bi bi-unlock"></i>
+                <div class="pos-shift-banner__text">
+                    <strong>Chưa mở ca làm việc.</strong>
+                    Chưa thể thu tiền: doanh thu sẽ không được gắn vào ca nào và làm lệch đối soát.
+                </div>
+                <a class="btn btn-brand btn-sm" href="{{ route('shift.open') }}">
+                    <i class="bi bi-play-fill me-1"></i> Mở ca
+                </a>
+            </div>
+        @endif
         <div class="order-head">
             <a href="{{ route('order.pos') }}" class="order-head__back" title="Quay lại sơ đồ bàn">
                 <i class="bi bi-arrow-left"></i>
@@ -18,6 +30,13 @@
                     <template x-if="order.table">
                         <span class="chip chip--brand"><i class="bi bi-grid-3x3-gap"></i>
                             <span x-text="order.table.name"></span> · <span x-text="order.table.area"></span>
+                        </span>
+                    </template>
+                    <template x-if="order.channel && order.channel !== 'dine_in'">
+                        <span class="chip" :class="order.is_online ? 'chip--violet' : 'chip--green'">
+                            <i class="bi" :class="order.is_online ? 'bi-scooter' : 'bi-bag'"></i>
+                            <span x-text="order.channel_label"></span>
+                            <span x-text="order.is_online ? '· Online' : '· Offline'"></span>
                         </span>
                     </template>
                     <span class="chip"><i class="bi bi-person"></i> <span x-text="order.customer_name || 'Khách lẻ'"></span></span>
@@ -69,7 +88,8 @@
         <div class="toolbar">
             <div class="search-field">
                 <i class="bi bi-search"></i>
-                <input type="search" placeholder="Tìm món theo tên..." x-model="search">
+                <input type="search" placeholder="Tìm món theo tên... (nhấn /)" x-model="search"
+                       x-ref="search" @keydown.enter.prevent="addFirstResult()">
             </div>
             {{-- Tạm ẩn: tính năng quét mã vạch chưa có, bật lại khi triển khai.
             <span class="chip"><i class="bi bi-upc-scan"></i> Quét mã vạch (sắp có)</span>
@@ -118,7 +138,9 @@
 
         <div class="cart-items">
             <template x-for="item in order.items" :key="item.id">
-                <div class="cart-item">
+                <div class="cart-item"
+                     :class="{ 'is-selected': selectedItemId === item.id }"
+                     @click="selectItem(item.id)">
                     <div class="cart-item__avatar" x-text="initials(item.name)"></div>
                     <div class="cart-item__main">
                         <div class="cart-item__name" x-text="item.name"></div>
@@ -126,9 +148,9 @@
                         <div class="cart-item__price" x-text="item.unit_price_text + ' / phần'"></div>
                         <div class="d-flex align-items-center gap-2 mt-1">
                             <div class="qty-stepper">
-                                <button type="button" @click="adjust(item, -1)" aria-label="Giảm"><i class="bi bi-dash"></i></button>
+                                <button type="button" @click="adjust(item, -1)" :disabled="busy" aria-label="Giảm"><i class="bi bi-dash"></i></button>
                                 <span x-text="item.quantity"></span>
-                                <button type="button" @click="adjust(item, 1)" aria-label="Tăng"><i class="bi bi-plus"></i></button>
+                                <button type="button" @click="adjust(item, 1)" :disabled="busy" aria-label="Tăng"><i class="bi bi-plus"></i></button>
                             </div>
                             <button class="icon-btn" type="button" @click="editItemNote(item)" title="Ghi chú món">
                                 <i class="bi bi-chat-left-text"></i>
@@ -137,7 +159,7 @@
                         <div class="cart-item__note" x-show="item.note" x-text="'“' + item.note + '”'"></div>
                     </div>
                     <div class="d-flex flex-column align-items-end justify-content-between">
-                        <button class="icon-btn" type="button" @click="removeItem(item)" title="Xóa món">
+                        <button class="icon-btn" type="button" @click="removeItem(item)" :disabled="busy" title="Xóa món">
                             <i class="bi bi-x-lg"></i>
                         </button>
                         <div class="cart-item__line" x-text="item.line_total_text"></div>
@@ -164,6 +186,19 @@
                 </span>
                 <strong x-text="order.discount_amount ? ('-' + order.discount_text) : '0đ'"></strong>
             </div>
+            <div class="summary-row">
+                <span>Khuyến mãi
+                    <button class="icon-btn d-inline-flex" type="button" style="width:22px;height:22px" @click="openPromotions()">
+                        <i class="bi bi-ticket-perforated" style="font-size:11px"></i>
+                    </button>
+                </span>
+                <strong x-text="order.promotion_discount ? ('-' + order.promotion_discount_text) : '0đ'"></strong>
+            </div>
+            <div class="summary-promo" x-show="order.promotion" x-cloak>
+                <i class="bi bi-ticket-perforated"></i>
+                <span x-text="order.promotion?.code + ' · ' + order.promotion?.name"></span>
+                <button type="button" class="summary-promo__remove" @click="removePromotion()" :disabled="promotionBusy">Bỏ</button>
+            </div>
             <div class="summary-row summary-row--total">
                 <span>Khách phải trả</span>
                 <strong x-text="order.total_text"></strong>
@@ -171,8 +206,21 @@
         </div>
 
         <div class="cart-actions">
+            <div class="pos-hotkeys" aria-label="Phím tắt nhanh">
+                <span><kbd>F2</kbd> Thanh toán</span>
+                <span><kbd>F3</kbd> Gửi bếp</span>
+                <span><kbd>F4</kbd> Tạm tính</span>
+                <span><kbd>/</kbd> Tìm món</span>
+                <span><kbd>+</kbd><kbd>−</kbd> Số lượng</span>
+                <button type="button" class="pos-hotkeys__more" title="Xem tất cả phím tắt (?)"
+                        @click="shortcutsOpen = true">
+                    <i class="bi bi-question-lg" aria-hidden="true"></i><span class="visually-hidden">Phím tắt</span>
+                </button>
+            </div>
+
             <button type="button" class="btn btn-soft" @click="confirmOrder()" :disabled="busy || !order.items.length || !order.items.some(i => !i.is_sent)">
-                <i class="bi bi-send me-1"></i> Gửi bếp / tạm tính
+                <span x-show="!busy"><i class="bi bi-send me-1"></i> Gửi bếp / tạm tính</span>
+                <span x-show="busy"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Đang gửi...</span>
             </button>
             <button type="button" class="btn btn-checkout" @click="openPayment()" :disabled="busy || !order.items.length">
                 <i class="bi bi-cash-coin me-1"></i> Thanh toán
@@ -180,8 +228,7 @@
             </button>
             <button type="button" class="btn btn-ghost btn-sm" @click="cancelOrder()" :disabled="busy">
                 <i class="bi bi-x-circle me-1"></i> Hủy đơn
-            </button>
-        </div>
+            </button>        </div>
     </aside>
 
     {{-- Product picker: variant + modifiers --}}
@@ -192,7 +239,7 @@
                 <div class="modal-header">
                     <div>
                         <h5 class="modal-title mb-0" x-text="pickedProduct?.name"></h5>
-                        <div class="text-muted" style="font-size:12px">Chọn phân loại và tuỳ chọn cho món</div>
+                        <div class="text-muted" style="font-size:14px">Chọn phân loại và tuỳ chọn cho món</div>
                     </div>
                     <button type="button" class="btn-close" @click="pickedProduct = null"></button>
                 </div>
@@ -242,11 +289,14 @@
                 </div>
                 <div class="modal-footer d-flex align-items-center">
                     <div class="me-auto">
-                        <div class="text-muted" style="font-size:11.5px">Giá / phần</div>
+                        <div class="text-muted" style="font-size:13.5px">Giá / phần</div>
                         <div class="picker-total" x-text="pickedUnitPriceText"></div>
                     </div>
                     <button type="button" class="btn btn-soft" @click="pickedProduct = null">Huỷ</button>
-                    <button type="button" class="btn btn-brand px-4" @click="addPicked()" :disabled="!pickedVariant">
+                    <button type="button" class="btn btn-brand px-4" @click="addPicked()" :disabled="busy || !pickedVariant">
+                        <span x-show="!busy">Thêm vào đơn</span>
+                        <span x-show="busy"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Đang thêm...</span>
+                    </button>
                         <i class="bi bi-plus-lg me-1"></i> Thêm vào đơn
                     </button>
                 </div>
@@ -283,7 +333,8 @@
                         <div>
                             <label class="form-label">Tiền khách đưa</label>
                             <input type="number" class="form-control text-end fw-bold" min="0" step="1000"
-                                   x-model.number="paidAmount" style="font-size:20px">
+                                   x-model.number="paidAmount" x-ref="paidInput"
+                                   @keydown.enter.prevent="submitPayment()" style="font-size:20px">
                             <div class="quick-cash">
                                 <template x-for="amount in quickAmounts" :key="amount">
                                     <button type="button" @click="paidAmount = amount" x-text="money(amount)"></button>
@@ -299,7 +350,7 @@
                     <template x-if="payMethod === 'transfer'">
                         <div class="text-center py-3">
                             <i class="bi bi-qr-code" style="font-size:64px;color:var(--pos-brand)"></i>
-                            <div class="text-muted mt-2" style="font-size:13px">
+                            <div class="text-muted mt-2" style="font-size:14px">
                                 Quét mã QR tại quầy để nhận <strong x-text="order.total_text"></strong>
                             </div>
                         </div>
@@ -318,15 +369,22 @@
                         <button type="button" class="btn btn-checkout w-100 py-2" @click="printReceipt()">
                             <i class="bi bi-printer me-1"></i> In bill
                         </button>
+                        <a class="btn btn-soft w-100 mt-2" href="{{ route('order.history') }}">
+                            <i class="bi bi-receipt me-1"></i> Đơn hôm nay · in/gửi lại bill
+                        </a>
                         <button type="button" class="btn btn-soft w-100 mt-2" @click="finishPayment()">
                             <i class="bi bi-grid-3x3-gap me-1"></i> Về sơ đồ bàn
                         </button>
                     </div>
                 </div>
                 <div class="modal-footer" x-show="!paidResult">
+                    <span class="me-auto text-muted d-none d-sm-inline" style="font-size:13px">
+                        <kbd>Enter</kbd> hoặc <kbd>F2</kbd> để hoàn tất
+                    </span>
                     <button type="button" class="btn btn-soft" @click="paymentOpen = false">Hủy</button>
                     <button type="button" class="btn btn-checkout px-4" @click="submitPayment()" :disabled="paying">
-                        <i class="bi bi-check2-circle me-1"></i> Hoàn tất
+                        <span x-show="!paying"><i class="bi bi-check2-circle me-1"></i> Hoàn tất</span>
+                        <span x-show="paying"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Đang xử lý...</span>
                     </button>
                 </div>
             </div>
@@ -366,6 +424,76 @@
         </div>
     </div>
 
+    {{-- Promotion picker --}}
+    <div class="modal fade" :class="{ 'show d-block': promotionOpen }" x-show="promotionOpen" x-cloak
+         style="background:rgba(20,19,18,.5)">
+        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title"><i class="bi bi-ticket-perforated me-1"></i> Khuyến mãi</h5>
+                        <div class="text-muted" style="font-size:14px">
+                            Chọn chương trình áp dụng cho đơn <strong x-text="order.code"></strong>.
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" @click="promotionOpen = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="text-center py-4" x-show="promotionLoading">
+                        <div class="spinner-border" style="color:var(--pos-brand)" role="status"></div>
+                    </div>
+
+                    <div class="empty-state" x-show="!promotionLoading && !promotions.length">
+                        <i class="bi bi-ticket-perforated"></i>
+                        Hiện chưa có chương trình khuyến mãi nào đang chạy.
+                    </div>
+
+                    <div class="promo-list" x-show="!promotionLoading && promotions.length">
+                        <template x-for="p in promotions" :key="p.id">
+                            <div class="promo-card"
+                                 :class="{ 'is-disabled': !p.applicable && !p.applied, 'is-applied': p.applied }">
+                                <div class="promo-card__main">
+                                    <div class="promo-card__top">
+                                        <span class="promo-card__badge" :class="'is-' + p.type">
+                                            <i class="bi" :class="p.type_icon"></i>
+                                            <span x-text="p.type_label"></span>
+                                        </span>
+                                        <span class="promo-card__code" x-text="p.code"></span>
+                                    </div>
+                                    <div class="promo-card__name" x-text="p.name"></div>
+                                    <div class="promo-card__desc" x-show="p.description" x-text="p.description"></div>
+                                    <div class="promo-card__meta">
+                                        <span><i class="bi bi-tag"></i> <span x-text="p.headline"></span></span>
+                                        <span x-show="p.time_window"><i class="bi bi-clock"></i> <span x-text="p.time_window"></span></span>
+                                        <span x-show="p.weekdays"><i class="bi bi-calendar-week"></i> <span x-text="p.weekdays"></span></span>
+                                        <span><i class="bi bi-calendar-range"></i> <span x-text="p.schedule"></span></span>
+                                    </div>
+                                    <div class="promo-card__reason" x-show="!p.applicable && p.reason">
+                                        <i class="bi bi-exclamation-circle"></i> <span x-text="p.reason"></span>
+                                    </div>
+                                </div>
+                                <div class="promo-card__side">
+                                    <div class="promo-card__save" x-show="p.applicable" x-text="'-' + p.discount_text"></div>
+                                    <button type="button" class="btn btn-sm"
+                                            :class="p.applied ? 'btn-soft' : (p.applicable ? 'btn-brand' : 'btn-soft')"
+                                            :disabled="promotionBusy || (!p.applicable && !p.applied)"
+                                            @click="p.applied ? removePromotion() : applyPromotion(p)"
+                                            x-text="p.applied ? 'Bỏ áp dụng' : (p.applicable ? 'Áp dụng' : 'Không đủ điều kiện')"></button>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <div class="me-auto text-muted" style="font-size:14px">
+                        Mức giảm do hệ thống tính từ chương trình đang phát hành.
+                    </div>
+                    <button type="button" class="btn btn-soft" @click="promotionOpen = false">Đóng</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- Transfer table --}}
     <div class="modal fade" :class="{ 'show d-block': transferOpen }" x-show="transferOpen" x-cloak
          style="background:rgba(20,19,18,.5)">
@@ -374,7 +502,7 @@
                 <div class="modal-header">
                     <div>
                         <h5 class="modal-title"><i class="bi bi-arrow-left-right me-1"></i> Chuyển bàn</h5>
-                        <div class="text-muted" style="font-size:12px">
+                        <div class="text-muted" style="font-size:14px">
                             Chọn bàn trống để chuyển đơn <strong x-text="order.code"></strong> sang.
                         </div>
                     </div>
@@ -516,6 +644,8 @@
             </div>
         </div>
     </div>
+
+    @include('layouts.partials.pos-shortcuts')
 </div>
 @endsection
 
@@ -526,6 +656,7 @@
     'catalog' => $catalog,
     'tables' => $transferTables,
     'transferAreas' => $transferAreas,
+    'checkoutBlocked' => ! $checkoutShift,
     'routes' => [
         'pos' => route('order.pos'),
         'data' => route('order.data', $order),
@@ -533,6 +664,7 @@
         'item' => route('order.items.update', ['order' => $order, 'item' => '__ID__']),
         'itemDelete' => route('order.items.destroy', ['order' => $order, 'item' => '__ID__']),
         'discount' => route('order.discount', $order),
+        'promotions' => route('order.promotions', $order),
         'note' => route('order.note', $order),
         'transfer' => route('order.transfer', $order),
         'confirm' => route('order.confirm', $order),

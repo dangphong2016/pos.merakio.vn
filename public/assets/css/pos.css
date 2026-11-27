@@ -93,6 +93,19 @@ a {
     color: var(--pos-ink);
 }
 
+.btn-danger {
+    background: linear-gradient(135deg, #dc2626, #b91c1c);
+    color: #fff;
+    border: 0;
+    box-shadow: 0 6px 16px rgba(185, 28, 28, .28);
+}
+
+.btn-danger:hover,
+.btn-danger:focus {
+    color: #fff;
+    filter: brightness(1.04);
+}
+
 .badge-soft {
     background: var(--pos-brand-soft);
     color: var(--pos-brand);
@@ -270,6 +283,281 @@ a {
 
 .dropdown-item:hover {
     background: var(--pos-surface-2);
+}
+
+/* ------------------------------------------------- Chức năng (menu đa cấp) */
+
+.pos-nav {
+    position: relative;
+    flex: 0 0 auto;
+}
+
+.pos-nav__toggle {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 42px;
+    padding: 0 12px 0 13px;
+    border: 1px solid rgba(255, 255, 255, .08);
+    border-radius: 13px;
+    background: rgba(255, 255, 255, .07);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, transform .1s ease;
+}
+
+.pos-nav__toggle > .bi-grid-3x3-gap-fill {
+    font-size: 17px;
+}
+
+.pos-nav__toggle:hover,
+.pos-nav__toggle:focus-visible,
+.pos-nav.show .pos-nav__toggle {
+    background: rgba(255, 255, 255, .14);
+    outline: none;
+}
+
+.pos-nav__toggle:active {
+    transform: scale(.97);
+}
+
+.pos-nav__toggle-caret {
+    font-size: 11px;
+    opacity: .6;
+    transition: transform .18s ease;
+}
+
+.pos-nav.show .pos-nav__toggle-caret {
+    transform: rotate(180deg);
+}
+
+.pos-nav__panel {
+    --bs-dropdown-padding-y: 0;
+    width: min(880px, calc(100vw - 24px));
+    padding: 0;
+    border-radius: 18px;
+    border: 1px solid var(--pos-line);
+    box-shadow: 0 18px 48px rgba(28, 27, 25, .18);
+    overflow: hidden;
+    margin-top: 8px !important;
+}
+
+.pos-nav__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(238px, 1fr));
+    gap: 10px;
+    padding: 12px;
+    max-height: min(72vh, 560px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.pos-nav__section {
+    background: var(--pos-surface-2);
+    border: 1px solid var(--pos-line);
+    border-radius: 14px;
+    padding: 8px;
+    align-self: start;
+}
+
+.pos-nav__section-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+    color: var(--pos-muted);
+}
+
+.pos-nav__section-head .bi {
+    color: var(--pos-brand);
+    font-size: 13px;
+}
+
+.pos-nav__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.pos-nav__link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 9px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--pos-ink);
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.25;
+    text-align: left;
+    cursor: pointer;
+    transition: background .12s ease, color .12s ease;
+}
+
+.pos-nav__link > .bi:first-child {
+    flex: 0 0 auto;
+    width: 18px;
+    font-size: 15px;
+    color: var(--pos-muted);
+    text-align: center;
+}
+
+.pos-nav__link:hover,
+.pos-nav__link:focus-visible {
+    background: #fff;
+    color: var(--pos-brand);
+    outline: none;
+    box-shadow: inset 0 0 0 1px var(--pos-line);
+}
+
+.pos-nav__link:hover > .bi:first-child,
+.pos-nav__link:focus-visible > .bi:first-child {
+    color: var(--pos-brand);
+}
+
+.pos-nav__link.is-active {
+    background: var(--pos-brand-soft);
+    color: var(--pos-brand);
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px rgba(180, 83, 9, .18);
+}
+
+.pos-nav__link.is-active > .bi:first-child {
+    color: var(--pos-brand);
+}
+
+.pos-nav__text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1;
+}
+
+.pos-nav__desc {
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--pos-muted);
+    line-height: 1.3;
+}
+
+.pos-nav__badge {
+    flex: 0 0 auto;
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--pos-brand);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.pos-nav__caret {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: var(--pos-muted);
+    transition: transform .18s ease;
+}
+
+.pos-nav__row--branch.is-open > .pos-nav__link--branch .pos-nav__caret {
+    transform: rotate(180deg);
+}
+
+.pos-nav__row--branch.is-open > .pos-nav__link--branch {
+    background: #fff;
+    color: var(--pos-brand);
+    box-shadow: inset 0 0 0 1px var(--pos-line);
+}
+
+.pos-nav__list--d2,
+.pos-nav__list--d3 {
+    display: none;
+    margin: 2px 0 4px 13px;
+    padding-left: 8px;
+    border-left: 1px dashed var(--pos-line);
+}
+
+.pos-nav__row--branch.is-open > .pos-nav__list {
+    display: flex;
+}
+
+.pos-nav__list--d2 .pos-nav__link {
+    padding: 7px 8px;
+    font-size: 13px;
+}
+
+.pos-nav__list--d3 .pos-nav__link {
+    padding: 6px 8px;
+    font-size: 12.5px;
+}
+
+.pos-nav__list--d2 .pos-nav__link > .bi:first-child,
+.pos-nav__list--d3 .pos-nav__link > .bi:first-child {
+    width: 16px;
+    font-size: 13px;
+}
+
+.pos-nav__foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 8px 14px;
+    border-top: 1px solid var(--pos-line);
+    background: var(--pos-surface-2);
+    font-size: 11.5px;
+}
+
+.pos-nav__foot kbd {
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: #fff;
+    border: 1px solid var(--pos-line);
+    color: var(--pos-ink);
+    font-size: 10.5px;
+    box-shadow: 0 1px 0 var(--pos-line);
+}
+
+@media (max-width: 767.98px) {
+    .pos-nav__toggle {
+        height: 38px;
+        padding: 0 11px;
+    }
+
+    .pos-nav__toggle-label {
+        display: none;
+    }
+
+    /* Ghim panel vào viewport trên điện thoại để không tràn mép phải. */
+    .pos-nav__panel {
+        position: fixed !important;
+        top: calc(var(--pos-topbar) + 4px) !important;
+        left: 8px !important;
+        right: 8px !important;
+        width: auto !important;
+        max-width: none;
+        transform: none !important;
+        margin: 0 !important;
+    }
+
+    .pos-nav__grid {
+        grid-template-columns: 1fr;
+        max-height: calc(100vh - var(--pos-topbar) - 90px);
+        padding: 8px;
+    }
 }
 
 /* ------------------------------------------------------------ Page shell */
@@ -592,6 +880,18 @@ a {
     font-size: 13px;
 }
 
+.table-card__qr {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: var(--pos-brand-soft);
+    color: var(--pos-brand);
+    border-radius: 999px;
+    padding: 1px 7px;
+    font-weight: 800;
+    font-size: 11px;
+}
+
 .table-card__amount {
     font-size: 14.5px;
     font-weight: 700;
@@ -909,6 +1209,151 @@ a {
     background: #fdecec;
     border-color: #f6c9c9;
     color: #b42318;
+}
+
+.chip--violet {
+    background: #f1eafe;
+    border-color: #ddd0fb;
+    color: #4f46e5;
+}
+
+/* ---------------------------------------------------------------- Kênh bán */
+.channel-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    border: 1px solid var(--pos-line);
+    background: var(--pos-surface-2);
+    color: var(--pos-muted);
+}
+
+.channel-chip--offline {
+    background: #eef6f1;
+    border-color: #cfe8da;
+    color: #0b7a44;
+}
+
+.channel-chip--online {
+    background: #eef2ff;
+    border-color: #d6dcfb;
+    color: #4338ca;
+}
+
+.channel-chip--sm {
+    margin-top: 4px;
+}
+
+.channel-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.channel-picker__group {
+    border: 1px solid var(--pos-line);
+    border-radius: 12px;
+    padding: 8px;
+    background: var(--pos-surface-2);
+}
+
+.channel-picker__title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    font-size: 11.5px;
+    color: var(--pos-text);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+
+.channel-picker__tag {
+    font-size: 10px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #eef6f1;
+    color: #0b7a44;
+    font-weight: 800;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.channel-picker__tag--online {
+    background: #eef2ff;
+    color: #4338ca;
+}
+
+.channel-picker__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+    gap: 6px;
+}
+
+.channel-option {
+    cursor: pointer;
+    margin: 0;
+    position: relative;
+}
+
+.channel-option input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.channel-option__body {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 9px;
+    border-radius: 10px;
+    border: 1.5px solid var(--pos-line);
+    background: var(--pos-surface, #fff);
+    transition: border-color .15s, box-shadow .15s;
+    height: 100%;
+    min-height: 38px;
+}
+
+.channel-option__body .bi {
+    font-size: 16px;
+    color: var(--pos-muted);
+}
+
+.channel-option__label {
+    font-weight: 700;
+    font-size: 12.5px;
+    color: var(--pos-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.channel-option__hint {
+    font-size: 11px;
+    color: var(--pos-muted);
+    line-height: 1.25;
+}
+
+.channel-option input:checked + .channel-option__body {
+    border-color: var(--pos-brand);
+    box-shadow: 0 0 0 3px var(--pos-brand-soft);
+}
+
+.channel-option input:checked + .channel-option__body .bi {
+    color: var(--pos-brand);
+}
+
+.channel-option input:focus-visible + .channel-option__body {
+    outline: 2px solid var(--pos-brand);
+    outline-offset: 2px;
 }
 
 /* Brief highlight when a table changes from a realtime push */
@@ -1267,6 +1712,117 @@ a {
     color: var(--pos-brand);
     font-variant-numeric: tabular-nums;
     letter-spacing: -1px;
+}
+
+/* -------------------------------------------------- Pagination (global) */
+
+.pos-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--pos-line);
+    background: var(--pos-surface-2);
+    flex-wrap: wrap;
+}
+
+.pos-pagination__summary {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--pos-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.pos-pagination__summary strong {
+    color: var(--pos-ink);
+    font-weight: 700;
+}
+
+.pos-pagination__list {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.pos-page-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 34px;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--pos-line);
+    background: var(--pos-surface);
+    color: var(--pos-ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1;
+    transition: all .12s ease;
+    user-select: none;
+}
+
+a.pos-page-btn:hover {
+    border-color: #d8d0c4;
+    background: #fff;
+    color: var(--pos-brand);
+}
+
+.pos-page-btn.is-active {
+    background: linear-gradient(135deg, var(--pos-brand), #d97706);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(180, 83, 9, .26);
+}
+
+.pos-page-btn--nav {
+    padding: 0 12px;
+    color: var(--pos-muted);
+}
+
+.pos-page-btn.is-disabled {
+    opacity: .45;
+    cursor: not-allowed;
+    background: var(--pos-surface);
+}
+
+.pos-page-btn.is-dots {
+    border-color: transparent;
+    background: transparent;
+    color: var(--pos-muted);
+    min-width: 24px;
+    padding: 0 2px;
+}
+
+/* Dùng khi thanh phân trang đứng riêng, không nằm trong card có sẵn. */
+.pos-pagination-card {
+    margin-top: 14px;
+    background: var(--pos-surface);
+    border: 1px solid var(--pos-line);
+    border-radius: var(--pos-radius);
+    box-shadow: var(--pos-shadow-sm);
+    overflow: hidden;
+}
+
+.pos-pagination-card > .pos-pagination {
+    border-top: 0;
+}
+
+@media (max-width: 640px) {
+    .pos-pagination {
+        justify-content: center;
+    }
+
+    .pos-pagination__summary {
+        width: 100%;
+        text-align: center;
+    }
 }
 
 .pay-methods {
@@ -2038,6 +2594,21 @@ a {
     box-shadow: 0 6px 18px rgba(180, 83, 9, .16);
 }
 
+.confirm-hero--danger {
+    background: linear-gradient(165deg, var(--pos-red-soft), #fff8f8 70%);
+    border-bottom-color: #f8dada;
+}
+
+.confirm-hero--danger .confirm-hero__icon {
+    color: var(--pos-red);
+    box-shadow: 0 6px 18px rgba(220, 38, 38, .16);
+}
+
+.confirm-hero__badge.status--danger {
+    background: #fde0e0;
+    color: #b91c1c;
+}
+
 .confirm-hero__code {
     font-size: 26px;
     font-weight: 800;
@@ -2228,3 +2799,695 @@ a {
     .pos-fs { width: 38px; height: 38px; }
     .pos-user__avatar { width: 34px; height: 34px; }
 }
+
+/* --- Khuyến mãi trên đơn POS ---------------------------------------------- */
+.summary-promo {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: -2px 0 6px;
+    padding: 5px 8px;
+    border-radius: 9px;
+    background: var(--pos-green-soft);
+    color: #0b6b3d;
+    font-size: 11.8px;
+    line-height: 1.3;
+}
+
+.summary-promo i { font-size: 12px; flex: none; }
+.summary-promo > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.summary-promo__remove {
+    border: 0;
+    background: transparent;
+    color: #0b6b3d;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: underline;
+    padding: 0;
+}
+
+.promo-list {
+    display: grid;
+    gap: 10px;
+}
+
+.promo-card {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+    border: 1px solid var(--pos-line);
+    border-radius: 14px;
+    padding: 12px 14px;
+    background: var(--pos-surface);
+}
+
+.promo-card.is-applied {
+    border-color: #bfe8d1;
+    background: var(--pos-green-soft);
+}
+
+.promo-card.is-disabled {
+    opacity: .62;
+}
+
+.promo-card__main { flex: 1; min-width: 0; }
+
+.promo-card__top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 3px;
+}
+
+.promo-card__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: #f3f1ed;
+    color: var(--pos-muted);
+}
+
+.promo-card__badge.is-voucher_percent { background: #f3ecff; color: #7c3aed; }
+.promo-card__badge.is-combo { background: #e7f8ee; color: #0b7a44; }
+.promo-card__badge.is-happy_hour { background: #fff4e0; color: #b45309; }
+
+.promo-card__code {
+    font-family: "Courier New", monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    color: var(--pos-muted);
+}
+
+.promo-card__name {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--pos-ink);
+}
+
+.promo-card__desc {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--pos-muted);
+}
+
+.promo-card__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-top: 6px;
+    font-size: 11.5px;
+    color: var(--pos-muted);
+}
+
+.promo-card__meta i { margin-right: 2px; }
+
+.promo-card__reason {
+    margin-top: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #b45309;
+}
+
+.promo-card__side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 8px;
+    flex: none;
+    min-width: 112px;
+}
+
+.promo-card__save {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0b7a44;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 560px) {
+    .promo-card { flex-direction: column; }
+    .promo-card__side { align-items: stretch; flex-direction: row; justify-content: space-between; width: 100%; }
+}
+
+/* --------------------------------------------------- Phím tắt & trợ giúp */
+
+kbd {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 4px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--pos-line);
+    border-bottom-width: 2px;
+    background: #fff;
+    color: var(--pos-ink);
+}
+
+.pos-hotkeys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 2px 2px 0;
+    font-size: 11.5px;
+    color: var(--pos-muted);
+}
+
+.pos-hotkeys span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+.pos-hotkeys kbd {
+    font-size: 10px;
+    padding: 3px 5px;
+}
+
+.pos-hotkeys__more {
+    margin-left: auto;
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
+    border: 1px solid var(--pos-line);
+    background: #fff;
+    color: var(--pos-muted);
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+}
+
+.pos-hotkeys__more:hover {
+    color: var(--pos-brand);
+    border-color: var(--pos-brand);
+}
+
+.cart-item {
+    cursor: pointer;
+}
+
+.cart-item.is-selected {
+    background: var(--pos-brand-soft);
+    border-color: rgba(180, 83, 9, .45);
+    box-shadow: inset 3px 0 0 var(--pos-brand);
+}
+
+.shortcut-list {
+    display: grid;
+    gap: 6px;
+}
+
+.shortcut-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: var(--pos-surface-2);
+}
+
+.shortcut-row__keys {
+    display: inline-flex;
+    gap: 4px;
+    flex: 0 0 auto;
+    min-width: 92px;
+}
+
+.shortcut-row__label {
+    font-size: 13px;
+    color: var(--pos-ink);
+}
+
+@media (max-width: 900px) {
+    .pos-hotkeys { display: none; }
+}
+
+/* Cảnh báo mất mạng: cố định đáy màn hình, nổi trên cả modal thanh toán. */
+.pos-offline-banner {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1080;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 18px;
+    background: #b42318;
+    color: #fff;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: center;
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, .25);
+}
+
+.pos-offline-banner[hidden] { display: none !important; }
+
+.pos-offline-banner .bi { font-size: 17px; }
+
+/* =========================================================================
+   [2026-11-26] Đọc tại quầy: cỡ chữ tối thiểu + tương phản cao / chế độ tối
+   1) Không còn chữ 10-13px ở vùng bán hàng, hoá đơn, form.
+   2) html[data-pos-ui="light|contrast|dark"], lưu localStorage 'pos-ui'.
+   ========================================================================= */
+
+/* --- 1. Cỡ chữ tối thiểu 14px cho vùng vận hành ------------------------- */
+.cart-head__count,
+.cart-item__note,
+.cart-item__mods,
+.cart-item__price,
+.summary-promo,
+.section-label,
+.table-card__area,
+.table-card__meta,
+.table-card__time,
+.pay-total__label,
+.quick-cash button,
+.transfer-card__name,
+.transfer-card__meta,
+.promo-card__desc,
+.promo-card__meta,
+.open-order__meta,
+.stat-card__label {
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.open-order__code,
+.open-order__total {
+    font-size: 14px;
+}
+
+.takeaway-cta p {
+    font-size: 13.5px;
+    color: rgba(255, 255, 255, .78);
+}
+
+.cart-item__name {
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+.cart-item__line {
+    font-size: 14.5px;
+}
+
+.summary-row {
+    font-size: 14.5px;
+    line-height: 1.5;
+    padding: 5px 0;
+}
+
+.summary-row--total {
+    font-size: 17px;
+}
+
+.qty-stepper button,
+.qty-stepper span {
+    font-size: 15px;
+}
+
+.qty-stepper button {
+    width: 32px;
+    height: 32px;
+}
+
+.form-control,
+.form-select {
+    font-size: 15px;
+    line-height: 1.45;
+    min-height: 46px;
+}
+
+.form-label {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.form-text,
+.invalid-feedback {
+    font-size: 14px;
+}
+
+.modal-body {
+    line-height: 1.5;
+}
+
+.pay-method {
+    font-size: 14.5px;
+}
+
+.opt-chip {
+    font-size: 14px;
+    padding: 8px 13px;
+}
+
+.transfer-card__badge,
+.promo-card__badge {
+    font-size: 11.5px;
+}
+
+.promo-card__code {
+    font-size: 12.5px;
+}
+
+.status-dot {
+    font-size: 12px;
+}
+
+.pos-toast {
+    font-size: 14px;
+}
+
+.pos-brand__sub,
+.pos-clock__date,
+.pos-user__role {
+    font-size: 12px;
+}
+
+.pos-nav__foot {
+    font-size: 13px;
+}
+
+.pos-nav__foot kbd {
+    font-size: 12px;
+}
+
+.pos-hotkeys kbd {
+    font-size: 11.5px;
+}
+
+/* --- 2. Chế độ tương phản cao ------------------------------------------- */
+html[data-pos-ui="contrast"] {
+    --pos-bg: #ffffff;
+    --pos-surface: #ffffff;
+    --pos-surface-2: #f0f0f0;
+    --pos-ink: #000000;
+    --pos-muted: #333333;
+    --pos-line: #1a1a1a;
+    --pos-brand: #7a3300;
+    --pos-brand-2: #92400e;
+    --pos-brand-soft: #ffe8c2;
+    --pos-green: #05603a;
+    --pos-green-soft: #d6f5e3;
+    --pos-amber: #8a4b00;
+    --pos-amber-soft: #ffe4b8;
+    --pos-violet: #3730a3;
+    --pos-violet-soft: #e0defb;
+    --pos-red: #a10000;
+    --pos-red-soft: #ffdede;
+}
+
+html[data-pos-ui="contrast"] body {
+    background: #ffffff;
+    color: #000000;
+}
+
+html[data-pos-ui="contrast"] :is(.table-card, .cart-item, .summary-row, .pay-method, .opt-chip, .transfer-card, .promo-card, .form-control, .form-select, .modal-content, .dropdown-menu, .pos-nav__panel) {
+    border-color: #1a1a1a !important;
+}
+
+html[data-pos-ui="contrast"] :is(.table-card, .modal-content, .dropdown-menu, .pos-nav__panel) {
+    border-width: 2px;
+}
+
+html[data-pos-ui="contrast"] :is(.cart-summary, .cart-actions, .pay-method, .quick-cash button, .opt-chip) {
+    background: #ffffff;
+}
+
+html[data-pos-ui="contrast"] :is(.text-muted, .form-text) {
+    color: #333333 !important;
+}
+
+html[data-pos-ui="contrast"] .btn-checkout {
+    background: #05603a;
+    box-shadow: none;
+}
+
+html[data-pos-ui="contrast"] .pos-topbar {
+    background: #000000;
+}
+
+html[data-pos-ui="contrast"] :is(.pos-fs, .pos-nav__toggle, .pos-user) {
+    border-color: rgba(255, 255, 255, .55);
+    background: rgba(255, 255, 255, .12);
+}
+
+/* --- 3. Chế độ tối cho ca đêm ------------------------------------------- */
+html[data-pos-ui="dark"] {
+    color-scheme: dark;
+    --pos-bg: #15130f;
+    --pos-surface: #1e1b16;
+    --pos-surface-2: #272218;
+    --pos-ink: #f3ede2;
+    --pos-muted: #b9ac98;
+    --pos-line: #3b352c;
+    --pos-brand: #f7a83a;
+    --pos-brand-2: #fbbf24;
+    --pos-brand-soft: #3a2a12;
+    --pos-dark: #0f0e0c;
+    --pos-dark-2: #191712;
+    --pos-green: #34d399;
+    --pos-green-soft: #12301f;
+    --pos-amber: #fbbf24;
+    --pos-amber-soft: #3a2c10;
+    --pos-violet: #a5a0ff;
+    --pos-violet-soft: #231f3f;
+    --pos-red: #f87171;
+    --pos-red-soft: #3a1717;
+    --pos-shadow-sm: 0 1px 2px rgba(0, 0, 0, .5), 0 4px 14px rgba(0, 0, 0, .35);
+    --pos-shadow-md: 0 10px 30px rgba(0, 0, 0, .55);
+}
+
+html[data-pos-ui="dark"] body {
+    background: var(--pos-bg);
+    color: var(--pos-ink);
+}
+
+/* Nền trắng hard-code -> bề mặt tối */
+html[data-pos-ui="dark"] .pos-nav__link:hover,
+html[data-pos-ui="dark"] .pos-nav__link:focus-visible,
+html[data-pos-ui="dark"] .pos-nav__row--branch.is-open > .pos-nav__link--branch,
+html[data-pos-ui="dark"] .pos-nav__foot kbd,
+html[data-pos-ui="dark"] a.pos-page-btn:hover,
+html[data-pos-ui="dark"] .qty-stepper,
+html[data-pos-ui="dark"] .pay-method,
+html[data-pos-ui="dark"] .quick-cash button,
+html[data-pos-ui="dark"] .opt-chip,
+html[data-pos-ui="dark"] .opt-row,
+html[data-pos-ui="dark"] .transfer-card,
+html[data-pos-ui="dark"] .pos-hotkeys__more,
+html[data-pos-ui="dark"] kbd,
+html[data-pos-ui="dark"] .promo-card__badge {
+    background: var(--pos-surface-2);
+    color: var(--pos-ink);
+    border-color: var(--pos-line);
+}
+
+html[data-pos-ui="dark"] .table-card--reserved,
+html[data-pos-ui="dark"] .transfer-card.is-reserved {
+    background: #1d1a2e;
+    border-color: #3b3560;
+}
+
+html[data-pos-ui="dark"] .open-order:hover {
+    background: var(--pos-surface);
+    border-color: var(--pos-line);
+}
+
+html[data-pos-ui="dark"] .pay-method.is-active,
+html[data-pos-ui="dark"] .opt-chip.is-active {
+    background: var(--pos-brand-soft);
+    color: var(--pos-brand);
+    border-color: var(--pos-brand);
+}
+
+html[data-pos-ui="dark"] .quick-cash button:hover {
+    background: var(--pos-surface);
+    border-color: var(--pos-brand);
+}
+
+html[data-pos-ui="dark"] .table-card:hover {
+    border-color: var(--pos-brand-2);
+}
+
+html[data-pos-ui="dark"] .chip--danger {
+    background: var(--pos-red-soft);
+    color: #fca5a5;
+}
+
+html[data-pos-ui="dark"] .confirm-hero__badge.status--occupied {
+    background: var(--pos-amber-soft);
+    color: #f3c169;
+}
+
+html[data-pos-ui="dark"] .confirm-hero--danger {
+    background: linear-gradient(165deg, var(--pos-red-soft), #241717 70%);
+    border-bottom-color: #5a2020;
+}
+
+html[data-pos-ui="dark"] .confirm-hero__badge.status--danger {
+    background: var(--pos-red-soft);
+    color: #fca5a5;
+}
+
+html[data-pos-ui="dark"] .alert-soft-danger {
+    background: var(--pos-red-soft);
+    border-color: #7f2a2a;
+    color: #fca5a5;
+}
+
+html[data-pos-ui="dark"] .skeleton {
+    background: linear-gradient(90deg, #2a2620 25%, #34302a 37%, #2a2620 63%);
+    background-size: 400% 100%;
+}
+
+html[data-pos-ui="dark"] .pos-toast {
+    background: #2c2822;
+    color: var(--pos-ink);
+    border: 1px solid var(--pos-line);
+}
+
+html[data-pos-ui="dark"] .pos-toast--error {
+    background: #4a1d1d;
+}
+
+/* Màn hình bếp (KDS) */
+html[data-pos-ui="dark"] :is(.kds-stat, .kds-col__head span.count) {
+    background: var(--pos-surface);
+    border-color: var(--pos-line);
+    color: var(--pos-ink);
+}
+
+html[data-pos-ui="dark"] .kds-item__mods {
+    color: var(--pos-muted);
+}
+
+html[data-pos-ui="dark"] .kds-item__note {
+    color: var(--pos-amber);
+}
+
+/* Thành phần Bootstrap dùng chung */
+html[data-pos-ui="dark"] :is(.modal-content, .dropdown-menu, .card, .list-group-item, .offcanvas, .popover) {
+    background: var(--pos-surface);
+    color: var(--pos-ink);
+    border-color: var(--pos-line);
+}
+
+html[data-pos-ui="dark"] :is(.modal-header, .modal-footer, .dropdown-divider) {
+    border-color: var(--pos-line);
+}
+
+html[data-pos-ui="dark"] :is(.form-control, .form-select, .input-group-text) {
+    background: var(--pos-surface-2);
+    color: var(--pos-ink);
+    border-color: var(--pos-line);
+}
+
+html[data-pos-ui="dark"] .form-control::placeholder {
+    color: #9c9184;
+    opacity: 1;
+}
+
+html[data-pos-ui="dark"] .btn-close {
+    filter: invert(1) grayscale(1) brightness(1.6);
+}
+
+html[data-pos-ui="dark"] .dropdown-item {
+    color: var(--pos-ink);
+}
+
+html[data-pos-ui="dark"] :is(.dropdown-item:hover, .dropdown-item:focus) {
+    background: var(--pos-surface-2);
+    color: var(--pos-ink);
+}
+
+html[data-pos-ui="dark"] :is(.text-muted, .form-text) {
+    color: var(--pos-muted) !important;
+}
+
+html[data-pos-ui="dark"] .table {
+    --bs-table-bg: transparent;
+    --bs-table-color: var(--pos-ink);
+    --bs-table-border-color: var(--pos-line);
+}
+
+html[data-pos-ui="dark"] .table > :not(caption) > * > * {
+    background-color: transparent;
+    color: var(--pos-ink);
+    border-color: var(--pos-line);
+}
+
+html[data-pos-ui="dark"] .table-hover > tbody > tr:hover > * {
+    background-color: var(--pos-surface-2);
+    color: var(--pos-ink);
+}
+
+html[data-pos-ui="dark"] hr {
+    border-color: var(--pos-line);
+    opacity: 1;
+}
+
+/* In ấn: luôn dùng nền sáng, bất kể chế độ hiển thị */
+@media print {
+    html[data-pos-ui] {
+        --pos-bg: #ffffff;
+        --pos-surface: #ffffff;
+        --pos-surface-2: #ffffff;
+        --pos-ink: #000000;
+        --pos-muted: #444444;
+        --pos-line: #bbbbbb;
+        color-scheme: light;
+    }
+
+    html[data-pos-ui] body {
+        background: #ffffff !important;
+        color: #000000 !important;
+    }
+}
+
+/* --- 4. Nút chọn chế độ hiển thị --------------------------------------- */
+.pos-view {
+    flex: 0 0 auto;
+}
+
+.pos-view .pos-fs {
+    font-size: 16px;
+}
+
+.pos-view .dropdown-menu {
+    min-width: 220px;
+    font-size: 14px;
+}
+
+.pos-view .dropdown-header {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .8px;
+    text-transform: uppercase;
+    color: var(--pos-muted);
+}
+
+.pos-view .dropdown-item.active,
+.pos-view .dropdown-item:active {
+    background: var(--pos-brand-soft);
+    color: var(--pos-brand);
+}
+
+.pos-view .dropdown-item .bi {
+    width: 18px;
+}
+

@@ -361,21 +361,6 @@
     font-size: 13px;
 }
 
-.al-pagination {
-    padding: 12px 16px;
-    border-top: 1px solid var(--pos-line);
-    background: var(--pos-surface-2);
-}
-
-.al-pagination .pagination {
-    margin: 0;
-    --bs-pagination-font-size: 12.5px;
-    --bs-pagination-border-radius: 8px;
-    --bs-pagination-color: var(--pos-ink);
-    --bs-pagination-active-bg: var(--pos-brand);
-    --bs-pagination-active-border-color: var(--pos-brand);
-}
-
 /* --------------------------------------------------------- Staff summary */
 
 .al-card--staff {

@@ -4,6 +4,7 @@ namespace App\Modules\Order\Policies;
 
 use App\Models\User;
 use App\Modules\Order\Models\Order;
+use App\Modules\Order\Models\OrderRefund;
 
 /**
  * Quyền thao tác trên một đơn hàng.
@@ -63,5 +64,21 @@ class OrderPolicy
     public function viewActivity(User $user, Order $order): bool
     {
         return $user->canManageStore();
+    }
+
+    /** Nhân viên được lập yêu cầu hoàn tiền cho đơn đã thu tiền. */
+    public function requestRefund(User $user, Order $order): bool
+    {
+        return $order->isRefundable();
+    }
+
+    /** Quản lý/admin duyệt; không tự duyệt yêu cầu của chính mình trừ admin. */
+    public function decideRefund(User $user, OrderRefund $refund): bool
+    {
+        if (! $user->canManageStore()) {
+            return false;
+        }
+
+        return $refund->requested_by !== $user->id || $user->isAdmin();
     }
 }

@@ -11,6 +11,10 @@ use App\Modules\Order\Models\ProductVariant;
 use App\Modules\Order\Support\BoardBroadcaster;
 use App\Modules\Order\Support\ModifierSelection;
 use App\Modules\Order\Support\OrderPayload;
+use App\Modules\Promotion\Models\Promotion;
+use App\Modules\Promotion\Support\PromotionEngine;
+use App\Modules\Shift\Models\Shift;
+use App\Modules\Stock\Support\StockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -247,7 +251,10 @@ class OrderController extends Controller
             'reason' => ['nullable', 'string', 'max:200'],
         ]);
 
-        $amount = min((float) $data['discount_amount'], (float) $order->subtotal);
+        // Chỉ được giảm trên phần tiền hàng còn lại sau khuyến mãi; recalculate()
+        // cũng clamp lại nên kiểm tra quyền phải dựa trên số tiền thực sự áp dụng.
+        $remaining = max(0, (float) $order->subtotal - (float) $order->promotion_discount);
+        $amount = min((float) $data['discount_amount'], $remaining);
 
         if ($request->user()->cannot('discount', [$order, $amount])) {
             return response()->json([
@@ -279,6 +286,92 @@ class OrderController extends Controller
         );
 
         return $this->freshPayload($order);
+    }
+
+    public function promotions(Order $order, PromotionEngine $engine): JsonResponse
+    {
+        $this->ensureOpen($order);
+
+        return response()->json([
+            'order' => OrderPayload::make($order->fresh(['items', 'table.area'])),
+            'promotions' => $engine->options($order),
+        ]);
+    }
+
+    public function applyPromotion(Request $request, Order $order, PromotionEngine $engine): JsonResponse
+    {
+        $this->ensureOpen($order);
+
+        $data = $request->validate([
+            'promotion_id' => ['required', 'integer', 'exists:promotions,id'],
+        ]);
+
+        /** @var Promotion $promotion */
+        $promotion = Promotion::with('items')->findOrFail($data['promotion_id']);
+        $result = $engine->apply($order, $promotion);
+
+        if (! $result['ok']) {
+            return response()->json([
+                'message' => 'Không thể áp dụng '.$promotion->code.': '.$result['reason'].'.',
+            ], 422);
+        }
+
+        ActivityLogger::log(
+            'order.promotion.apply',
+            'Áp dụng khuyến mãi '.$promotion->code.' ('.$promotion->name.') cho đơn '.$order->code
+                .' — giảm '.vnd($result['discount']),
+            [
+                'order' => $order,
+                'subject' => $promotion,
+                'amount' => (float) $result['discount'],
+                'meta' => [
+                    'promotion' => $promotion->code,
+                    'discount' => (float) $result['discount'],
+                    'total' => (float) $order->total,
+                ],
+            ],
+        );
+
+        BoardBroadcaster::push('order.updated');
+
+        $order = $order->fresh(['items', 'table.area']);
+
+        return response()->json([
+            ...OrderPayload::make($order),
+            'promotions' => $engine->options($order),
+        ]);
+    }
+
+    public function removePromotion(Order $order, PromotionEngine $engine): JsonResponse
+    {
+        $this->ensureOpen($order);
+
+        $code = $order->promotion_code;
+        $discount = (float) $order->promotion_discount;
+
+        $engine->clear($order);
+        $order->recalculate()->save();
+
+        if ($code) {
+            ActivityLogger::log(
+                'order.promotion.remove',
+                'Bỏ khuyến mãi '.$code.' khỏi đơn '.$order->code.' — hoàn '.vnd($discount),
+                [
+                    'order' => $order,
+                    'amount' => $discount,
+                    'meta' => ['promotion' => $code, 'discount' => $discount],
+                ],
+            );
+        }
+
+        BoardBroadcaster::push('order.updated');
+
+        $order = $order->fresh(['items', 'table.area']);
+
+        return response()->json([
+            ...OrderPayload::make($order),
+            'promotions' => $engine->options($order),
+        ]);
     }
 
     public function updateNote(Request $request, Order $order): JsonResponse
@@ -477,17 +570,43 @@ class OrderController extends Controller
             'paid_amount' => ['required', 'numeric', 'min:0'],
         ]);
 
-        if ($data['payment_method'] === 'cash' && (float) $data['paid_amount'] < (float) $order->total) {
-            return response()->json(['message' => 'Tiền khách đưa chưa đủ.'], 422);
-        }
+        // Chưa xác định được ca thì không cho thu tiền: doanh thu (nhất là tiền mặt)
+        // sẽ rơi vào khoảng không, làm lệch đối soát cuối ngày.
+        $this->ensureShiftForCheckout($order);
+
+        // Kiểm tra tiền khách đưa được thực hiện trong transaction, sau khi
+        // đã tính lại tổng tiền và khuyến mãi.
 
         DB::transaction(function () use ($order, $data) {
             // Khóa đơn và tính lại từ dòng món trước khi thu tiền: nếu một request
             // trước đó lỗi giữa chừng, tổng tiền có thể còn cũ.
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
+
+            // Đồng bộ khuyến mãi theo đơn hiện tại, rồi ghi nhận lượt dùng.
+            $engine = app(PromotionEngine::class);
+            $notice = $engine->sync($order, false);
+
+            if ($notice) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'promotion' => $notice.' Vui lòng kiểm tra lại trước khi thanh toán.',
+                ]);
+            }
+
+            $order->recalculate();
+            $engine->consume($order);
             $order->recalculate()->save();
 
+            // Kiểm tra lại trong transaction (dòng đơn đã khóa) phòng trường hợp ca
+            // vừa bị đóng ở request khác trong lúc chờ.
+            $shift = $this->ensureShiftForCheckout($order);
+
             $total = (float) $order->total;
+
+            if ($data['payment_method'] === 'cash' && (float) $data['paid_amount'] < $total) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'paid_amount' => 'Tiền khách đưa chưa đủ (cần '.vnd($total).').',
+                ]);
+            }
             $paid = $data['payment_method'] === 'transfer' ? $total : (float) $data['paid_amount'];
 
             $order->fill([
@@ -495,7 +614,7 @@ class OrderController extends Controller
                 'payment_method' => $data['payment_method'],
                 'paid_amount' => $paid,
                 'change_amount' => max(0, $paid - $total),
-                'shift_id' => $order->shift_id ?? \App\Modules\Shift\Models\Shift::activeFor(auth()->id())?->id,
+                'shift_id' => $shift->id,
                 'checked_out_at' => now(),
             ])->save();
 
@@ -504,7 +623,14 @@ class OrderController extends Controller
                 ->update(['status' => OrderItem::STATUS_SERVED, 'served_at' => now()]);
 
             $this->releaseTable($order);
+
+            // Trừ kho: direct trừ sản phẩm, recipe trừ nguyên liệu theo công thức.
+            // Không chặn thanh toán khi thiếu tồn — chỉ ghi nhật ký để cảnh báo.
+            StockService::deductForOrder($order);
         });
+
+        // Đồng bộ lại instance bên ngoài với dữ liệu vừa ghi trong transaction.
+        $order->refresh();
 
         ActivityLogger::log(
             'order.checkout',
@@ -549,11 +675,16 @@ class OrderController extends Controller
 
         $reason = trim($data['reason']);
         $itemCount = $order->items()->count();
-        $total = (float) $order->total;
 
-        DB::transaction(function () use ($order) {
-            $order->update(['status' => Order::STATUS_CANCELLED]);
-            $this->releaseTable($order);
+        // Khóa đơn và tính lại tổng từ dòng món trước khi hủy: tổng ghi vào nhật ký
+        // phải khớp món thực tế, kể cả khi request trước đó lỗi giữa chừng.
+        $total = DB::transaction(function () use ($order) {
+            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $locked->recalculate()->save();
+            $locked->update(['status' => Order::STATUS_CANCELLED]);
+            $this->releaseTable($locked);
+
+            return (float) $locked->total;
         });
 
         ActivityLogger::log(
@@ -585,16 +716,55 @@ class OrderController extends Controller
 
     private function freshPayload(Order $order): JsonResponse
     {
+        $notice = app(PromotionEngine::class)->sync($order);
+
         $order->recalculate()->save();
 
         BoardBroadcaster::push('order.updated');
 
-        return response()->json(OrderPayload::make($order->fresh(['items', 'table.area'])));
+        $payload = OrderPayload::make($order->fresh(['items', 'table.area']));
+
+        if ($notice) {
+            $payload['promotion_notice'] = $notice;
+        }
+
+        return response()->json($payload);
     }
 
     private function ensureOpen(Order $order): void
     {
         abort_unless($order->isOpen(), 423, 'Đơn đã kết thúc.');
+    }
+
+    /**
+     * Ca dùng để ghi nhận doanh thu: ưu tiên ca đang mở mà đơn đã thuộc về,
+     * sau đó tới ca đang mở của người thu tiền.
+     */
+    private function shiftForCheckout(Order $order): ?Shift
+    {
+        $orderShift = $order->shift_id
+            ? Shift::query()->find($order->shift_id)
+            : null;
+
+        if ($orderShift && $orderShift->isOpen()) {
+            return $orderShift;
+        }
+
+        return Shift::activeFor(auth()->id());
+    }
+
+    /** Bắt buộc phải xác định được ca đang mở trước khi thu tiền. */
+    private function ensureShiftForCheckout(Order $order): Shift
+    {
+        $shift = $this->shiftForCheckout($order);
+
+        if (! $shift) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'shift' => 'Bạn chưa mở ca làm việc. Hãy mở ca trước khi thu tiền để doanh thu được ghi nhận và đối soát đúng ca.',
+            ]);
+        }
+
+        return $shift;
     }
 
     private function releaseTable(Order $order): void

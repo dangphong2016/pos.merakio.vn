@@ -13,7 +13,7 @@ class EnsureAdmin
     {
         $user = $request->user();
 
-        abort_unless($user && $user->isAdmin(), 403, 'Bạn không có quyền xem thống kê doanh số.');
+        abort_unless($user && $user->isAdmin(), 403, 'Bạn không có quyền truy cập chức năng này.');
 
         return $next($request);
     }

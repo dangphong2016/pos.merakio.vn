@@ -187,6 +187,9 @@
 .sh-tag--completed { background: var(--pos-green-soft); color: #0b7a44; }
 .sh-tag--pending, .sh-tag--draft { background: var(--pos-amber-soft); color: #92400e; }
 .sh-tag--cancelled { background: var(--pos-red-soft); color: #b91c1c; }
+.sh-tag--refunded { background: var(--pos-violet-soft, #ede9fe); color: #4f46e5; }
+.sh-tag--approved { background: var(--pos-violet-soft, #ede9fe); color: #4f46e5; }
+.sh-tag--rejected { background: #f1f5f9; color: #475569; }
 
 /* --- Timeline ------------------------------------------------------------- */
 .sh-timeline { list-style: none; margin: 0; padding: 0 0 0 4px; position: relative; }

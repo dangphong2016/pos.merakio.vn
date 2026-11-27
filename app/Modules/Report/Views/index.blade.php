@@ -61,7 +61,7 @@
             <div class="stat-card__icon" style="background:var(--pos-green-soft);color:#0b7a44"><i class="bi bi-cash-coin"></i></div>
             <div>
                 <div class="stat-card__value">{{ vnd($stats['revenue']) }}</div>
-                <div class="stat-card__label">Doanh thu</div>
+                <div class="stat-card__label">Doanh thu thuần</div>
             </div>
         </div>
         <div class="stat-card">
@@ -89,6 +89,11 @@
 
     <div class="rp-highlights">
         <span class="rp-hl rp-hl--warning"><i class="bi bi-percent"></i> Giảm giá: <strong>{{ vnd($stats['discount']) }}</strong></span>
+        @if (($stats['refunds'] ?? 0) > 0)
+            <span class="rp-hl rp-hl--danger"><i class="bi bi-arrow-counterclockwise"></i> Hoàn tiền: <strong>{{ vnd($stats['refunds']) }}</strong>
+                @if (($stats['refunded_orders'] ?? 0) > 0) · {{ $stats['refunded_orders'] }} đơn hoàn toàn bộ @endif
+            </span>
+        @endif
         <span class="rp-hl rp-hl--danger"><i class="bi bi-x-octagon"></i> Đơn hủy: <strong>{{ number_format($stats['cancelled'], 0, ',', '.') }}</strong>
             @if ($stats['cancelled_value'] > 0) · {{ vnd($stats['cancelled_value']) }} @endif
         </span>
@@ -99,6 +104,8 @@
             <span class="rp-hl rp-hl--green"><i class="bi bi-calendar-check"></i> Ngày cao nhất: <strong>{{ $stats['best_day']['short'] }}</strong> · {{ vnd_short($stats['best_day']['revenue']) }}</span>
         @endif
         <span class="rp-hl"><i class="bi bi-shop"></i> Tại quán: <strong>{{ number_format($stats['dine_in'], 0, ',', '.') }}</strong> · Mang về: <strong>{{ number_format($stats['takeaway'], 0, ',', '.') }}</strong></span>
+        <span class="rp-hl rp-hl--violet"><i class="bi bi-globe2"></i> Online: <strong>{{ number_format($stats['online_orders'], 0, ',', '.') }} đơn</strong> · {{ vnd_short($stats['online_revenue']) }}</span>
+        <span class="rp-hl rp-hl--green"><i class="bi bi-shop-window"></i> Offline: <strong>{{ number_format($stats['offline_orders'], 0, ',', '.') }} đơn</strong> · {{ vnd_short($stats['offline_revenue']) }}</span>
     </div>
 
     <section class="rp-card">
@@ -185,9 +192,43 @@
                     <span><i class="bi bi-bag"></i> Mang về</span>
                     <strong>{{ number_format($stats['takeaway'], 0, ',', '.') }} đơn</strong>
                 </div>
+                <div class="rp-channel__row">
+                    <span><i class="bi bi-globe2"></i> Online</span>
+                    <strong>{{ number_format($stats['online_orders'], 0, ',', '.') }} đơn · {{ vnd($stats['online_revenue']) }}</strong>
+                </div>
+                <div class="rp-channel__row">
+                    <span><i class="bi bi-shop"></i> Offline</span>
+                    <strong>{{ number_format($stats['offline_orders'], 0, ',', '.') }} đơn · {{ vnd($stats['offline_revenue']) }}</strong>
+                </div>
             </div>
         </section>
     </div>
+
+    <section class="rp-card">
+        <header class="rp-card__head">
+            <div>
+                <h2 class="rp-card__title"><i class="bi bi-broadcast me-1"></i> Chi tiết theo kênh bán</h2>
+                <span class="rp-card__sub">Online (app giao đồ ăn) và Offline (tại bàn / khách ghé mua)</span>
+            </div>
+        </header>
+
+        <div class="rp-channel">
+            @forelse ($channels as $channel)
+                <div class="rp-channel__row">
+                    <span>
+                        <i class="bi {{ $channel['icon'] }}"></i>
+                        {{ $channel['label'] }}
+                        <span class="channel-chip channel-chip--sm {{ $channel['group'] === \App\Modules\Order\Models\Order::CHANNEL_TYPE_ONLINE ? 'channel-chip--online' : 'channel-chip--offline' }}">
+                            {{ $channel['group'] === \App\Modules\Order\Models\Order::CHANNEL_TYPE_ONLINE ? 'Online' : 'Offline' }}
+                        </span>
+                    </span>
+                    <strong>{{ number_format($channel['orders'], 0, ',', '.') }} đơn · {{ vnd($channel['revenue']) }} ({{ $channel['percent'] }}%)</strong>
+                </div>
+            @empty
+                <p class="rp-empty-sm">Chưa có dữ liệu kênh bán.</p>
+            @endforelse
+        </div>
+    </section>
 
     <div class="rp-grid">
         <section class="rp-card">

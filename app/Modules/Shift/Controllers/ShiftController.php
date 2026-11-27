@@ -74,8 +74,7 @@ class ShiftController extends Controller
         $openingCash = $counted > 0 ? $counted : (float) ($data['opening_cash'] ?? 0);
 
         $shift = DB::transaction(function () use ($user, $openingCash, $data, $counted) {
-            $shift = Shift::create([
-                'code' => Shift::generateCode(),
+            $shift = Shift::createWithCode([
                 'user_id' => $user->id,
                 'opened_by' => $user->id,
                 'status' => Shift::STATUS_OPEN,
@@ -111,7 +110,7 @@ class ShiftController extends Controller
 
         $summary = $shift->summary();
         $orders = $shift->orders()
-            ->with('table:id,name')
+            ->with(['table:id,name', 'creator:id,name', 'refunds.requester:id,name', 'refunds.approver:id,name'])
             ->orderByDesc('id')
             ->limit(50)
             ->get();
@@ -120,6 +119,7 @@ class ShiftController extends Controller
             'shift' => $shift->load(['user:id,name,role', 'opener:id,name', 'closer:id,name', 'reconciler:id,name']),
             'summary' => $summary,
             'orders' => $orders,
+            'refunds' => $orders->pluck('refunds')->flatten(1)->sortByDesc('id')->values(),
             'events' => $shift->events()->with('user:id,name')->limit(80)->get(),
             'handovers' => $shift->handovers()->with(['fromUser:id,name', 'toUser:id,name'])->latest('id')->get(),
             'closingCounts' => $shift->cashCounts()->where('phase', Shift::PHASE_CLOSING)->orderByDesc('denomination')->get(),

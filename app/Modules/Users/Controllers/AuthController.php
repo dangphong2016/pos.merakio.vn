@@ -15,7 +15,7 @@ class AuthController extends Controller
     public function create(): View|RedirectResponse
     {
         if (Auth::check()) {
-            return redirect()->route('order.pos');
+            return redirect()->route(Auth::user()->isKitchen() ? 'order.kitchen.index' : 'order.pos');
         }
 
         return view('users::auth.login');
@@ -54,7 +54,9 @@ class AuthController extends Controller
             ['user' => Auth::user()],
         );
 
-        return redirect()->intended(route('order.pos'));
+        return redirect()->intended(
+            route(Auth::user()->isKitchen() ? 'order.kitchen.index' : 'order.pos')
+        );
     }
 
     public function destroy(Request $request): RedirectResponse

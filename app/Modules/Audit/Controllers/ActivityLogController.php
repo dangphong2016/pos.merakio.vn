@@ -101,15 +101,15 @@ class ActivityLogController extends Controller
             foreach ($query->cursor() as $log) {
                 fputcsv($out, [
                     $log->created_at?->format('d/m/Y H:i:s'),
-                    $log->user_name,
-                    $log->user_role,
-                    $log->category_label,
-                    $log->action_label,
-                    $log->description,
-                    $log->order_code,
-                    $log->table_name,
+                    csv_cell($log->user_name),
+                    csv_cell($log->user_role),
+                    csv_cell($log->category_label),
+                    csv_cell($log->action_label),
+                    csv_cell($log->description),
+                    csv_cell($log->order_code),
+                    csv_cell($log->table_name),
                     $log->amount !== null ? (float) $log->amount : '',
-                    $log->ip_address,
+                    csv_cell($log->ip_address),
                 ], ';');
             }
 

@@ -88,8 +88,8 @@ class ShiftHistoryController extends Controller
                     (float) $shift->difference,
                     $shift->order_count,
                     $shift->cancelled_count,
-                    $shift->reconcile_label,
-                    $shift->close_note,
+                    csv_cell($shift->reconcile_label),
+                    csv_cell($shift->close_note),
                 ], ';');
             }
 

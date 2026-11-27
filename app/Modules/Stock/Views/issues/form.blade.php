@@ -1,0 +1,337 @@
+@extends('layouts.pos')
+
+@section('title', 'Lập phiếu xuất kho')
+
+@push('head')
+    <link rel="stylesheet" href="{{ asset('assets/css/stock.css') }}?v={{ filemtime(public_path('assets/css/stock.css')) }}">
+@endpush
+
+@section('content')
+<div class="pos-page st-page"
+     x-data="stockLineForm({
+        initial: @js($initialLines),
+        ingredients: @js($ingredientPayload),
+        products: @js($productPayload),
+        withCost: false
+     })">
+    <div class="pos-page__head">
+        <div>
+            <h1 class="pos-title">
+                <span class="pos-title__icon" aria-hidden="true"><i class="bi bi-box-arrow-up"></i></span>
+                Lập phiếu xuất kho
+            </h1>
+            <p class="pos-subtitle">
+                Xuất nguyên liệu / sản phẩm cho hao hụt, hết hạn hoặc dùng nội bộ. Hệ thống chặn xuất vượt tồn
+                và ghi nhật ký từng dòng.
+            </p>
+        </div>
+        <a class="btn btn-soft" href="{{ route('admin.stock.issues.index') }}">
+            <i class="bi bi-arrow-left me-1"></i> Danh sách phiếu
+        </a>
+    </div>
+
+    @if ($errors->any())
+        <div class="alert alert-danger st-flash" role="alert">
+            <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle-fill me-2"></i>Phiếu chưa hợp lệ</div>
+            <ul class="mb-0 ps-3">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    @if ($warehouses->isEmpty())
+        <div class="alert alert-warning st-flash" role="alert">
+            <i class="bi bi-exclamation-triangle me-2"></i>Chưa có kho đang hoạt động. Hãy tạo kho trước khi lập phiếu xuất.
+        </div>
+    @endif
+
+    <form method="POST" action="{{ route('admin.stock.issues.store') }}">
+        @csrf
+
+        <section class="st-panel">
+            <div class="st-panel__head">
+                <div>
+                    <h2 class="st-panel__title"><i class="bi bi-receipt"></i> Thông tin phiếu</h2>
+                    <p class="st-panel__sub">Mã phiếu được sinh tự động khi lưu.</p>
+                </div>
+            </div>
+
+            <div class="st-form-grid">
+                <div class="st-field">
+                    <label for="stWarehouse">Kho xuất <span class="st-req">*</span></label>
+                    <select id="stWarehouse" name="warehouse_id" class="form-select @error('warehouse_id') is-invalid @enderror" required>
+                        @foreach ($warehouses as $warehouse)
+                            <option value="{{ $warehouse->id }}" @selected((int) old('warehouse_id', $defaultWarehouse?->id) === $warehouse->id)>
+                                {{ $warehouse->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('warehouse_id')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="st-field">
+                    <label for="stReason">Lý do xuất <span class="st-req">*</span></label>
+                    <select id="stReason" name="reason" class="form-select @error('reason') is-invalid @enderror" required>
+                        @foreach ($reasons as $value => $label)
+                            <option value="{{ $value }}" @selected(old('reason') === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    @error('reason')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="st-field">
+                    <label for="stIssueDate">Ngày xuất <span class="st-req">*</span></label>
+                    <input id="stIssueDate" type="date" name="issue_date" class="form-control @error('issue_date') is-invalid @enderror"
+                           value="{{ old('issue_date', now()->toDateString()) }}" max="{{ now()->toDateString() }}" required>
+                    @error('issue_date')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="st-field">
+                    <label for="stIssueNote">Ghi chú</label>
+                    <input id="stIssueNote" type="text" name="note" class="form-control @error('note') is-invalid @enderror"
+                           value="{{ old('note') }}" maxlength="255" placeholder="VD: Sữa hết hạn lô 25/11…">
+                    @error('note')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                </div>
+            </div>
+        </section>
+
+        <section class="st-panel mt-3">
+            <div class="st-panel__head">
+                <div>
+                    <h2 class="st-panel__title"><i class="bi bi-list-check"></i> Hàng hóa xuất</h2>
+                    <p class="st-panel__sub">Giá vốn xuất tự tính theo giá tham chiếu nguyên liệu / giá nhập gần nhất.</p>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-soft btn-sm" x-on:click="addLine('ingredient')">
+                        <i class="bi bi-plus-lg me-1"></i> Nguyên liệu
+                    </button>
+                    <button type="button" class="btn btn-soft btn-sm" x-on:click="addLine('product')">
+                        <i class="bi bi-plus-lg me-1"></i> Sản phẩm
+                    </button>
+                </div>
+            </div>
+
+            <div class="st-lines">
+                <template x-for="(line, index) in lines" :key="line.uid">
+                    <div class="st-line">
+                        <div class="st-line__grid" style="grid-template-columns: 140px minmax(180px, 1.6fr) 120px minmax(110px, .8fr) minmax(140px, .9fr) 34px;">
+                            <div class="st-line__field">
+                                <label>Loại</label>
+                                <select class="form-select"
+                                        :name="'lines[' + index + '][item_type]'"
+                                        x-model="line.item_type"
+                                        x-on:change="onTypeChange(line)">
+                                    <option value="ingredient">Nguyên liệu</option>
+                                    <option value="product">Sản phẩm</option>
+                                </select>
+                            </div>
+
+                            <div class="st-line__field">
+                                <label x-text="line.item_type === 'product' ? 'Sản phẩm' : 'Nguyên liệu'"></label>
+
+                                <template x-if="line.item_type === 'ingredient'">
+                                    <select class="form-select"
+                                            :name="'lines[' + index + '][ingredient_id]'"
+                                            x-model.number="line.ingredient_id"
+                                            x-on:change="onIngredientChange(line)">
+                                        <option value="">— Chọn nguyên liệu —</option>
+                                        <template x-for="item in ingredients" :key="item.id">
+                                            <option :value="item.id" x-text="item.name + ' (' + item.code + ')'"></option>
+                                        </template>
+                                    </select>
+                                </template>
+
+                                <template x-if="line.item_type === 'product'">
+                                    <select class="form-select"
+                                            :name="'lines[' + index + '][product_id]'"
+                                            x-model.number="line.product_id">
+                                        <option value="">— Chọn sản phẩm —</option>
+                                        <template x-for="item in products" :key="item.id">
+                                            <option :value="item.id" x-text="item.name + ' (' + item.code + ')'"></option>
+                                        </template>
+                                    </select>
+                                </template>
+                            </div>
+
+                            <div class="st-line__field">
+                                <label>Đơn vị</label>
+
+                                <template x-if="line.item_type === 'ingredient'">
+                                    <select class="form-select"
+                                            :name="'lines[' + index + '][unit_id]'"
+                                            x-model.number="line.unit_id">
+                                        <option value="">— Đơn vị —</option>
+                                        <template x-for="unit in unitsFor(line)" :key="unit.id">
+                                            <option :value="unit.id" x-text="unit.symbol"></option>
+                                        </template>
+                                    </select>
+                                </template>
+
+                                <template x-if="line.item_type === 'product'">
+                                    <input type="text" class="form-control" value="phần" readonly>
+                                </template>
+                            </div>
+
+                            <div class="st-line__field">
+                                <label>Số lượng</label>
+                                <input type="number" class="form-control"
+                                       :name="'lines[' + index + '][quantity]'"
+                                       x-model.number="line.quantity"
+                                       min="0.0001" step="any" placeholder="0">
+                            </div>
+
+                            <div class="st-line__field">
+                                <label>Tồn hiện tại</label>
+                                <input type="text" class="form-control" :value="currentStock(line)" readonly>
+                            </div>
+
+                            <div class="st-line__remove">
+                                <button type="button" class="btn btn-sm btn-ghost text-danger" title="Xóa dòng"
+                                        x-on:click="removeLine(index)" :disabled="lines.length === 1">
+                                    <i class="bi bi-trash3"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-3 align-items-center mt-2">
+                            <span class="st-muted" x-show="line.item_type === 'ingredient' && line.ingredient_id && unitFactor(line) > 1">
+                                Quy đổi: <strong x-text="baseLabel(line)"></strong>
+                            </span>
+                        </div>
+
+                        <div class="st-line__note">
+                            <input type="text" class="form-control form-control-sm"
+                                   :name="'lines[' + index + '][note]'"
+                                   x-model="line.note" maxlength="255"
+                                   placeholder="Ghi chú dòng (lô, lý do chi tiết…)">
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <div class="st-lines__foot">
+                <div class="st-summary">
+                    <span><strong x-text="lines.length"></strong> dòng</span>
+                </div>
+                <span class="st-muted"><i class="bi bi-info-circle me-1"></i>Không thể xuất quá tồn kho hiện tại.</span>
+            </div>
+        </section>
+
+        <div class="st-sticky-actions mt-3">
+            <a class="btn btn-soft" href="{{ route('admin.stock.issues.index') }}">Hủy</a>
+            <button class="btn btn-brand" type="submit" @disabled($warehouses->isEmpty())>
+                <i class="bi bi-check2-circle me-1"></i> Lưu phiếu xuất
+            </button>
+        </div>
+    </form>
+</div>
+@endsection
+
+@push('scripts')
+<script>
+    window.stockLineForm = function (config) {
+        var uid = 0;
+
+        function blank(type) {
+            uid += 1;
+            return {
+                uid: 'l' + uid,
+                item_type: type || 'ingredient',
+                ingredient_id: '',
+                product_id: '',
+                unit_id: '',
+                quantity: 1,
+                unit_cost: 0,
+                note: ''
+            };
+        }
+
+        var initial = (config.initial && config.initial.length ? config.initial : [{}]).map(function (row) {
+            var line = blank(row.item_type || 'ingredient');
+            line.ingredient_id = row.ingredient_id ? Number(row.ingredient_id) : '';
+            line.product_id = row.product_id ? Number(row.product_id) : '';
+            line.unit_id = row.unit_id ? Number(row.unit_id) : '';
+            line.quantity = row.quantity !== undefined && row.quantity !== '' ? Number(row.quantity) : 1;
+            line.note = row.note || '';
+            return line;
+        });
+
+        return {
+            lines: initial,
+            ingredients: config.ingredients || [],
+            products: config.products || [],
+
+            addLine: function (type) {
+                this.lines.push(blank(type));
+            },
+
+            removeLine: function (index) {
+                if (this.lines.length === 1) {
+                    return;
+                }
+                this.lines.splice(index, 1);
+            },
+
+            onTypeChange: function (line) {
+                line.ingredient_id = '';
+                line.product_id = '';
+                line.unit_id = '';
+            },
+
+            ingredientFor: function (line) {
+                var id = Number(line.ingredient_id);
+                return this.ingredients.find(function (item) { return item.id === id; }) || null;
+            },
+
+            productFor: function (line) {
+                var id = Number(line.product_id);
+                return this.products.find(function (item) { return item.id === id; }) || null;
+            },
+
+            unitsFor: function (line) {
+                var ingredient = this.ingredientFor(line);
+                return ingredient ? ingredient.units : [];
+            },
+
+            onIngredientChange: function (line) {
+                var ingredient = this.ingredientFor(line);
+                if (!ingredient) {
+                    line.unit_id = '';
+                    return;
+                }
+                var base = ingredient.units.find(function (unit) { return unit.is_base; });
+                line.unit_id = base ? base.id : (ingredient.units[0] ? ingredient.units[0].id : '');
+            },
+
+            unitFactor: function (line) {
+                var unitId = Number(line.unit_id);
+                var units = this.unitsFor(line);
+                var unit = units.find(function (item) { return item.id === unitId; });
+                return unit ? Number(unit.factor || 1) : 1;
+            },
+
+            baseLabel: function (line) {
+                var ingredient = this.ingredientFor(line);
+                if (!ingredient) return '';
+                var total = (Number(line.quantity) || 0) * this.unitFactor(line);
+                return this.number(total) + ' ' + ingredient.base_unit;
+            },
+
+            currentStock: function (line) {
+                if (line.item_type === 'product') {
+                    var product = this.productFor(line);
+                    return product ? this.number(product.stock) + ' phần' : '';
+                }
+                var ingredient = this.ingredientFor(line);
+                return ingredient ? this.number(ingredient.stock) + ' ' + ingredient.base_unit : '';
+            },
+
+            number: function (value) {
+                return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 4 }).format(Number(value) || 0);
+            }
+        };
+    };
+</script>
+@endpush

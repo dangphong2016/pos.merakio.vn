@@ -1,0 +1,35 @@
+<?php
+
+use App\Modules\Product\Controllers\ProductCategoryController;
+use App\Modules\Product\Controllers\ProductController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * Quản lý sản phẩm / thực đơn POS: sản phẩm, biến thể, công thức pha chế
+ * và danh mục món. Chỉ tài khoản role=admin được truy cập (admin.only).
+ */
+Route::middleware(['auth', 'admin.only'])
+    ->prefix('admin/products')
+    ->name('admin.products.')
+    ->group(function () {
+        Route::prefix('categories')->name('categories.')->group(function () {
+            Route::get('/', [ProductCategoryController::class, 'index'])->name('index');
+            Route::get('create', [ProductCategoryController::class, 'create'])->name('create');
+            Route::post('/', [ProductCategoryController::class, 'store'])->name('store');
+            Route::get('{category}/edit', [ProductCategoryController::class, 'edit'])->name('edit');
+            Route::put('{category}', [ProductCategoryController::class, 'update'])->name('update');
+            Route::patch('{category}/status', [ProductCategoryController::class, 'status'])->name('status');
+            Route::delete('{category}', [ProductCategoryController::class, 'destroy'])->name('destroy');
+        });
+
+        Route::get('/', [ProductController::class, 'index'])->name('index');
+        Route::get('create', [ProductController::class, 'create'])->name('create');
+        Route::post('/', [ProductController::class, 'store'])->name('store');
+        Route::get('{product}/edit', [ProductController::class, 'edit'])->name('edit');
+        Route::put('{product}', [ProductController::class, 'update'])->name('update');
+        Route::patch('{product}/status', [ProductController::class, 'status'])->name('status');
+        Route::patch('{product}/variants/{variant}/price', [ProductController::class, 'updateVariantPrice'])
+            ->name('variants.price');
+        Route::patch('{product}/restore', [ProductController::class, 'restore'])->name('restore');
+        Route::delete('{product}', [ProductController::class, 'destroy'])->name('destroy');
+    });

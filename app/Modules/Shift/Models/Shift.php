@@ -4,11 +4,14 @@ namespace App\Modules\Shift\Models;
 
 use App\Models\User;
 use App\Modules\Order\Models\Order;
+use App\Modules\Order\Models\OrderRefund;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Một ca làm việc của nhân viên: mở ca → bán hàng → bàn giao/kiểm đếm → đóng ca → đối soát.
@@ -155,15 +158,35 @@ class Shift extends Model
         $cash = (float) (clone $base())->where('payment_method', 'cash')->sum('total');
         $transfer = (float) (clone $base())->where('payment_method', 'transfer')->sum('total');
 
+        // Hoàn tiền của các đơn còn ở trạng thái đã thanh toán (hoàn một phần) trừ
+        // thẳng vào doanh thu tương ứng. Đơn hoàn toàn bộ đã chuyển status refunded
+        // nên không còn trong completedOrders — tiền thu và tiền hoàn triệt tiêu nhau.
+        $refunds = OrderRefund::query()
+            ->approved()
+            ->whereIn('order_id', $this->completedOrders()->select('orders.id'))
+            ->get(['amount', 'method']);
+
+        $cashRefund = (float) $refunds->where('method', OrderRefund::METHOD_CASH)->sum('amount');
+        $transferRefund = (float) $refunds->where('method', OrderRefund::METHOD_TRANSFER)->sum('amount');
+
+        $cashNet = $cash - $cashRefund;
+        $transferNet = $transfer - $transferRefund;
+
         return [
-            'cash_revenue' => $cash,
-            'transfer_revenue' => $transfer,
-            'total_revenue' => $cash + $transfer,
-            'discount_total' => (float) (clone $base())->sum('discount_amount'),
+            'cash_revenue' => $cashNet,
+            'transfer_revenue' => $transferNet,
+            'total_revenue' => $cashNet + $transferNet,
+            'discount_total' => (float) (clone $base())->sum('discount_amount')
+                + (float) (clone $base())->sum('promotion_discount'),
             'order_count' => (int) (clone $base())->count(),
             'cancelled_count' => (int) $this->orders()->where('status', Order::STATUS_CANCELLED)->count(),
+            'refunded_count' => (int) $this->orders()->where('status', Order::STATUS_REFUNDED)->count(),
+            'refund_total' => (float) OrderRefund::query()
+                ->approved()
+                ->whereIn('order_id', $this->orders()->select('orders.id'))
+                ->sum('amount'),
             'open_count' => (int) $this->orders()->open()->count(),
-            'expected_cash' => (float) $this->opening_cash + $cash,
+            'expected_cash' => (float) $this->opening_cash + $cashNet,
         ];
     }
 
@@ -178,6 +201,8 @@ class Shift extends Model
                 'discount_total' => (float) $this->discount_total,
                 'order_count' => (int) $this->order_count,
                 'cancelled_count' => (int) $this->cancelled_count,
+                'refunded_count' => (int) $this->orders()->where('status', Order::STATUS_REFUNDED)->count(),
+                'refund_total' => 0.0,
                 'open_count' => 0,
                 'expected_cash' => (float) $this->expected_cash,
             ];
@@ -223,10 +248,93 @@ class Shift extends Model
     public static function generateCode(): string
     {
         $prefix = 'CA-'.now()->format('ymd').'-';
-        $lastToday = static::where('code', 'like', $prefix.'%')->orderByDesc('id')->value('code');
-        $next = $lastToday ? ((int) substr($lastToday, -3)) + 1 : 1;
+
+        // Ngoài MySQL (test sqlite...) không có khoá record; dùng cách đọc max.
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $lastToday = static::query()
+                ->where('code', 'like', $prefix.'%')
+                ->orderByDesc('code')
+                ->value('code');
+
+            return static::formatCode($prefix, $lastToday);
+        }
+
+        // Cấp số qua bảng shift_code_sequences: mỗi ngày một dòng. Một câu upsert
+        // nguyên tử vừa tạo vừa tăng số, nên không có khe đọc-rồi-ghi và không cần
+        // lo snapshot REPEATABLE READ cũ (nguyên nhân bản sao sinh trùng mã).
+        // LAST_INSERT_ID(expr) là biến theo phiên nên phiên khác chen vào không
+        // làm sai số vừa cấp.
+        $day = now()->toDateString();
+
+        $lastToday = static::query()
+            ->where('code', 'like', $prefix.'%')
+            ->orderByDesc('code')
+            ->value('code');
+        $seed = static::numberFromCode($lastToday);
+
+        DB::affectingStatement(
+            'INSERT INTO shift_code_sequences (day, last_number, created_at, updated_at) '
+            .'VALUES (?, LAST_INSERT_ID(?), NOW(), NOW()) '
+            .'ON DUPLICATE KEY UPDATE last_number = LAST_INSERT_ID(last_number + 1), updated_at = NOW()',
+            [$day, $seed + 1],
+        );
+
+        // Cả hai nhánh đều set LAST_INSERT_ID nên chỉ cần đọc lại biến phiên.
+        $next = (int) DB::selectOne('SELECT LAST_INSERT_ID() AS next')->next;
 
         return $prefix.str_pad((string) $next, 3, '0', STR_PAD_LEFT);
+    }
+
+    protected static function formatCode(string $prefix, ?string $lastCode): string
+    {
+        $next = static::numberFromCode($lastCode) + 1;
+
+        return $prefix.str_pad((string) $next, 3, '0', STR_PAD_LEFT);
+    }
+
+    /** Lấy phần số cuối mã CA-yymmdd-XXX (an toàn khi vượt 3 chữ số). */
+    protected static function numberFromCode(?string $code): int
+    {
+        if (! $code) {
+            return 0;
+        }
+
+        $tail = strrchr($code, '-');
+
+        return $tail === false ? 0 : (int) substr($tail, 1);
+    }
+
+    /**
+     * Tạo ca kèm mã, tự sinh lại mã nếu hai request đua nhau trúng cùng mã.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public static function createWithCode(array $attributes): self
+    {
+        $attempts = 0;
+
+        while (true) {
+            $attempts++;
+
+            try {
+                return static::create($attributes + ['code' => static::generateCode()]);
+            } catch (QueryException $e) {
+                if (! static::isDuplicateCode($e) || $attempts >= 5) {
+                    throw $e;
+                }
+
+                usleep(50_000);
+            }
+        }
+    }
+
+    protected static function isDuplicateCode(QueryException $e): bool
+    {
+        $sqlState = (string) (($e->errorInfo[0] ?? null) ?: $e->getCode());
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+
+        return $sqlState === '23000'
+            && ($driverCode === 1062 || str_contains($e->getMessage(), 'shifts_code_unique'));
     }
 
     public function addEvent(string $type, string $description, array $meta = [], ?int $userId = null): ShiftEvent

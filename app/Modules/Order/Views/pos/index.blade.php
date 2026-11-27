@@ -3,7 +3,7 @@
 @section('title', 'Sơ đồ bàn')
 
 @section('content')
-<div class="pos-page" x-data="posBoard()" x-init="init()">
+<div class="pos-page" x-data="posBoard()">
     <div class="pos-page__head">
         <div>
             <h1 class="pos-title">
@@ -25,7 +25,11 @@
             <span class="chip" :class="liveChipClass" x-show="liveState !== 'off'" x-cloak>
                 <i class="bi" :class="liveIcon"></i> <span x-text="liveLabel"></span>
             </span>
-            <span class="chip chip--green"><i class="bi bi-circle-fill" style="font-size:7px"></i> Ca đang mở</span>
+            @if ($activeShift)
+                <span class="chip chip--green"><i class="bi bi-circle-fill" style="font-size:7px"></i> Ca {{ $activeShift->code }} đang mở</span>
+            @else
+                <span class="chip chip--amber"><i class="bi bi-unlock"></i> Chưa mở ca</span>
+            @endif
             <span class="chip"><i class="bi bi-clock-history"></i> {{ now()->format('d/m/Y') }}</span>
         </div>
     </div>
@@ -55,7 +59,7 @@
     @endif
 
     @if (session('info'))
-        <div class="alert alert-info py-2 px-3 mb-3" style="border-radius:12px;font-size:13px">{{ session('info') }}</div>
+        <div class="alert alert-info py-2 px-3 mb-3" style="border-radius:12px;font-size:14px">{{ session('info') }}</div>
     @endif
     @if ($errors->any())
         <div class="alert-soft-danger mb-3">{{ $errors->first() }}</div>
@@ -109,12 +113,22 @@
             <div class="toolbar" x-show="activeTab !== 'takeaway'">
                 <div class="search-field">
                     <i class="bi bi-search"></i>
-                    <input type="search" placeholder="Tìm bàn theo mã hoặc tên..." x-model="search">
+                    <input type="search" placeholder="Tìm bàn theo mã hoặc tên... (nhấn /)" x-model="search" x-ref="tableSearch">
                 </div>
-                <a :href="baseUrl + '#takeaway'" class="btn btn-brand d-none d-md-inline-flex align-items-center gap-2"
+                <a :href="routes.pos + '#takeaway'" class="btn btn-brand d-none d-md-inline-flex align-items-center gap-2"
                    style="height:44px" @click.prevent="openTakeaway()">
                     <i class="bi bi-bag-plus"></i> Mang về
                 </a>
+            </div>
+
+            <div class="pos-hotkeys mb-2" x-show="activeTab !== 'takeaway'" aria-label="Phím tắt nhanh">
+                <span><kbd>/</kbd> Tìm bàn</span>
+                <span><kbd>Enter</kbd> Mở bàn đầu tiên</span>
+                <span><kbd>Esc</kbd> Đóng hộp thoại</span>
+                <button type="button" class="pos-hotkeys__more" title="Xem tất cả phím tắt (?)"
+                        @click="shortcutsOpen = true">
+                    <i class="bi bi-question-lg" aria-hidden="true"></i><span class="visually-hidden">Phím tắt</span>
+                </button>
             </div>
 
             <template x-if="activeTab !== 'takeaway'">
@@ -151,6 +165,11 @@
                                             <span><i class="bi bi-person"></i> <span x-text="t.capacity"></span> chỗ</span>
                                             <template x-if="t.order">
                                                 <span><i class="bi bi-receipt"></i> <span x-text="t.order.item_count"></span> món</span>
+                                            </template>
+                                            <template x-if="t.order && t.order.is_qr">
+                                                <span class="table-card__qr" title="Khách tự gọi món bằng mã QR">
+                                                    <i class="bi bi-qr-code-scan"></i> QR
+                                                </span>
                                             </template>
                                         </div>
                                         <template x-if="t.order">
@@ -196,6 +215,9 @@
                                         <span x-text="o.item_count + ' món'"></span> ·
                                         <span x-text="o.customer_name || 'Khách lẻ'"></span>
                                     </div>
+                                    <span class="channel-chip channel-chip--sm"
+                                          :class="o.is_online ? 'channel-chip--online' : 'channel-chip--offline'"
+                                          x-text="o.channel_label"></span>
                                 </div>
                                 <div class="open-order__total" x-text="o.total_text"></div>
                             </a>
@@ -235,7 +257,7 @@
                             <div class="open-order__total" x-text="o.total_text"></div>
                         </a>
                     </template>
-                    <div x-show="!takeaways.length" class="text-muted text-center py-3" style="font-size:13px">
+                    <div x-show="!takeaways.length" class="text-muted text-center py-3" style="font-size:14px">
                         Chưa có đơn nào.
                     </div>
                 </div>
@@ -332,7 +354,7 @@
     {{-- Takeaway modal --}}
     <div class="modal fade" :class="{ 'show d-block': takeawayOpen }" tabindex="-1" x-show="takeawayOpen" x-cloak
          style="background:rgba(20,19,18,.5)">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <form class="modal-content" method="POST" action="{{ route('order.takeaway.store') }}">
                 @csrf
                 <div class="modal-header">
@@ -340,6 +362,49 @@
                     <button type="button" class="btn-close" @click="takeawayOpen = false"></button>
                 </div>
                 <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Nguồn đơn</label>
+
+                        <div class="channel-picker">
+                            <div class="channel-picker__group">
+                                <div class="channel-picker__title">
+                                    <i class="bi bi-shop"></i> Khách tại quán
+                                    <span class="channel-picker__tag">Offline</span>
+                                </div>
+                                <div class="channel-picker__grid">
+                                    @foreach ($takeawayChannels as $key => $channel)
+                                        @continue($channel['group'] !== \App\Modules\Order\Models\Order::CHANNEL_TYPE_OFFLINE)
+                                        <label class="channel-option">
+                                            <input type="radio" name="channel" value="{{ $key }}" @checked($key === \App\Modules\Order\Models\Order::CHANNEL_TAKEAWAY)>
+                                            <span class="channel-option__body">
+                                                <i class="bi {{ $channel['icon'] }}"></i>
+                                                <span class="channel-option__label">{{ $channel['label'] }}</span>
+                                            </span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </div>
+
+                            <div class="channel-picker__group">
+                                <div class="channel-picker__title">
+                                    <i class="bi bi-globe2"></i> Ứng dụng giao đồ ăn
+                                    <span class="channel-picker__tag channel-picker__tag--online">Online</span>
+                                </div>
+                                <div class="channel-picker__grid">
+                                    @foreach ($takeawayChannels as $key => $channel)
+                                        @continue($channel['group'] !== \App\Modules\Order\Models\Order::CHANNEL_TYPE_ONLINE)
+                                        <label class="channel-option">
+                                            <input type="radio" name="channel" value="{{ $key }}">
+                                            <span class="channel-option__body">
+                                                <i class="bi {{ $channel['icon'] }}"></i>
+                                                <span class="channel-option__label">{{ $channel['label'] }}</span>
+                                            </span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label">Tên khách <span class="text-muted">(không bắt buộc)</span></label>
                         <input type="text" name="customer_name" class="form-control" placeholder="Khách lẻ">
@@ -362,6 +427,8 @@
             </form>
         </div>
     </div>
+
+    @include('layouts.partials.pos-shortcuts')
 </div>
 @endsection
 

@@ -88,7 +88,10 @@
             <div class="stat-card__icon" style="background:var(--pos-amber-soft);color:#b45309"><i class="bi bi-bag-check"></i></div>
             <div>
                 <div class="stat-card__value">{{ number_format($summary['order_count'], 0, ',', '.') }}</div>
-                <div class="stat-card__label">Đơn hoàn tất · {{ $summary['cancelled_count'] }} hủy</div>
+                <div class="stat-card__label">
+                    Đơn hoàn tất · {{ $summary['cancelled_count'] }} hủy
+                    @if (($summary['refunded_count'] ?? 0) > 0) · {{ $summary['refunded_count'] }} hoàn tiền @endif
+                </div>
             </div>
         </div>
     </div>
@@ -167,6 +170,7 @@
                                     <th>Thanh toán</th>
                                     <th>Trạng thái</th>
                                     <th>Giờ</th>
+                                    <th class="text-end no-print">Hoàn tiền</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -182,6 +186,20 @@
                                         </td>
                                         <td><span class="sh-tag sh-tag--{{ $order->status }}">{{ $order->status_label }}</span></td>
                                         <td class="text-muted">{{ ($order->checked_out_at ?? $order->created_at)?->format('H:i') }}</td>
+                                        <td class="text-end no-print">
+                                            @if ($order->isRefundable())
+                                                <button type="button" class="btn btn-soft btn-sm" data-refund-open
+                                                        data-action="{{ route('order.refunds.store', $order) }}"
+                                                        data-code="{{ $order->code }}"
+                                                        data-max="{{ $order->refundableAmount() }}">
+                                                    <i class="bi bi-arrow-counterclockwise me-1"></i> Hoàn tiền
+                                                </button>
+                                            @elseif ($order->pendingRefund())
+                                                <span class="sh-tag sh-tag--pending"><i class="bi bi-hourglass-split"></i> Chờ duyệt</span>
+                                            @elseif ((float) $order->refunded_amount > 0)
+                                                <span class="sh-tag sh-tag--refunded" title="Đã hoàn {{ vnd($order->refunded_amount) }}">Đã hoàn {{ vnd_short($order->refunded_amount) }}</span>
+                                            @endif
+                                        </td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -189,6 +207,76 @@
                     </div>
                 @endif
             </div>
+
+            @if ($refunds->isNotEmpty())
+                <div class="sh-card">
+                    <div class="sh-card__head">
+                        <h3 class="sh-card__title"><i class="bi bi-arrow-counterclockwise"></i> Hoàn tiền sau thanh toán ({{ $refunds->count() }})</h3>
+                        @if (auth()->user()->canManageStore())
+                            <a class="btn btn-soft btn-sm no-print" href="{{ route('order.refunds.index') }}">Hàng chờ duyệt</a>
+                        @endif
+                    </div>
+                    <div class="sh-table-wrap">
+                        <table class="sh-table">
+                            <thead>
+                                <tr>
+                                    <th>Mã yêu cầu</th>
+                                    <th>Đơn</th>
+                                    <th class="text-end">Số tiền</th>
+                                    <th>Hình thức</th>
+                                    <th>Lý do</th>
+                                    <th>Người lập</th>
+                                    <th>Trạng thái</th>
+                                    <th class="text-end no-print">Xử lý</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($refunds as $refund)
+                                    <tr>
+                                        <td><span class="sh-order__code">{{ $refund->code }}</span></td>
+                                        <td>{{ $refund->order?->code ?? '—' }}</td>
+                                        <td class="text-end fw-semibold">{{ vnd($refund->amount) }}</td>
+                                        <td>{{ $refund->method_label }}</td>
+                                        <td class="text-muted" style="max-width:220px">{{ $refund->reason }}</td>
+                                        <td>{{ $refund->requester?->name ?? '—' }}</td>
+                                        <td>
+                                            <span class="sh-tag sh-tag--{{ $refund->status === 'approved' ? 'refunded' : $refund->status }}">{{ $refund->status_label }}</span>
+                                            @if ($refund->approved_by)
+                                                <div class="text-muted" style="font-size:11px">{{ $refund->approver?->name }}</div>
+                                            @endif
+                                            @if ($refund->decision_note)
+                                                <div class="text-muted" style="font-size:11px">{{ $refund->decision_note }}</div>
+                                            @endif
+                                        </td>
+                                        <td class="text-end no-print">
+                                            @if ($refund->isPending() && auth()->user()->canManageStore())
+                                                <button type="button" class="btn btn-brand btn-sm" data-refund-approve
+                                                        data-action="{{ route('order.refunds.approve', $refund) }}"
+                                                        data-code="{{ $refund->code }}"
+                                                        data-order="{{ $refund->order?->code ?? '—' }}"
+                                                        data-table="{{ $refund->order?->table?->name ?? ($refund->order?->isTakeaway() ? 'Mang về' : '—') }}"
+                                                        data-amount="{{ vnd($refund->amount) }}"
+                                                        data-method="{{ $refund->method_label }}"
+                                                        data-requester="{{ $refund->requester?->name ?? '—' }}"
+                                                        data-reason="{{ $refund->reason }}"
+                                                        @disabled((int) $refund->requested_by === (int) auth()->id() && ! auth()->user()->isAdmin())
+                                                        title="{{ (int) $refund->requested_by === (int) auth()->id() && ! auth()->user()->isAdmin() ? 'Không tự duyệt yêu cầu của mình' : 'Duyệt hoàn tiền' }}">
+                                                    <i class="bi bi-check2-circle me-1"></i> Duyệt
+                                                </button>
+                                                <button type="button" class="btn btn-ghost btn-sm" data-refund-reject
+                                                        data-action="{{ route('order.refunds.reject', $refund) }}"
+                                                        data-code="{{ $refund->code }}">
+                                                    Từ chối
+                                                </button>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            @endif
 
             @if ($closingCounts->isNotEmpty())
                 <div class="sh-card">
@@ -274,8 +362,111 @@
         </div>
     </div>
 </div>
+
+<div class="modal fade" id="refundRequestModal" tabindex="-1" aria-labelledby="refundRequestModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="" id="refundRequestForm">
+                @csrf
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title mb-0" id="refundRequestModalLabel">Yêu cầu hoàn tiền</h5>
+                        <div class="text-muted" style="font-size:12px">Đơn <span id="refundRequestCode">—</span> · cần quản lý duyệt</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label" for="refundAmount">Số tiền hoàn (VNĐ)</label>
+                        <input type="number" class="form-control" id="refundAmount" name="amount" min="1" step="1" inputmode="numeric" required>
+                        <div class="form-text" id="refundAmountHint"></div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="refundMethod">Hình thức hoàn</label>
+                        <select class="form-select" id="refundMethod" name="method" required>
+                            <option value="cash">Tiền mặt</option>
+                            <option value="transfer">Chuyển khoản</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="refundReason">Lý do hoàn tiền</label>
+                        <textarea class="form-control" id="refundReason" name="reason" rows="3" maxlength="500" required
+                                  placeholder="VD: khách đổi ý, pha sai món, tính nhầm tiền…"></textarea>
+                    </div>
+                    <div class="alert alert-warning py-2 px-3 mb-0" style="font-size:12.5px">
+                        <i class="bi bi-shield-exclamation me-1"></i> Yêu cầu sẽ được ghi nhật ký và chờ quản lý duyệt. Đơn gốc không bị xoá.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-soft" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-brand"><i class="bi bi-send me-1"></i> Gửi yêu cầu</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@include('layouts.partials.refund-approve-modal')
+
+<div class="modal fade" id="refundRejectModal" tabindex="-1" aria-labelledby="refundRejectModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="" id="refundRejectForm">
+                @csrf
+                <div class="modal-header">
+                    <h5 class="modal-title mb-0" id="refundRejectModalLabel">Từ chối yêu cầu hoàn tiền</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2" style="font-size:13px">Yêu cầu <strong id="refundRejectCode">—</strong> sẽ bị từ chối và lưu vào nhật ký.</p>
+                    <label class="form-label" for="refundDecisionNote">Lý do từ chối</label>
+                    <textarea class="form-control" id="refundDecisionNote" name="decision_note" rows="3" maxlength="500" required
+                              placeholder="VD: đơn đã hoàn trước đó, không đủ căn cứ…"></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-soft" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-brand"><i class="bi bi-x-circle me-1"></i> Từ chối</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
     <script src="{{ asset('assets/js/shift.js') }}?v={{ filemtime(public_path('assets/js/shift.js')) }}"></script>
+    <script>
+        (function () {
+            function money(value) {
+                return new Intl.NumberFormat('vi-VN').format(value) + 'đ';
+            }
+
+            document.addEventListener('click', function (event) {
+                var open = event.target.closest('[data-refund-open]');
+                if (open) {
+                    var form = document.getElementById('refundRequestForm');
+                    var max = parseFloat(open.dataset.max || '0');
+                    form.action = open.dataset.action;
+                    document.getElementById('refundRequestCode').textContent = open.dataset.code;
+                    var input = document.getElementById('refundAmount');
+                    input.max = max;
+                    input.value = max;
+                    document.getElementById('refundAmountHint').textContent = 'Tối đa ' + money(max) + ' (số còn lại của đơn).';
+                    if (window.bootstrap) {
+                        window.bootstrap.Modal.getOrCreateInstance(document.getElementById('refundRequestModal')).show();
+                    }
+                    return;
+                }
+
+                var reject = event.target.closest('[data-refund-reject]');
+                if (reject) {
+                    document.getElementById('refundRejectForm').action = reject.dataset.action;
+                    document.getElementById('refundRejectCode').textContent = reject.dataset.code;
+                    if (window.bootstrap) {
+                        window.bootstrap.Modal.getOrCreateInstance(document.getElementById('refundRejectModal')).show();
+                    }
+                }
+            });
+        })();
+    </script>
 @endpush

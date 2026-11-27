@@ -135,11 +135,7 @@
 
             @include('audit::partials.logs', ['logs' => $logs])
 
-            @if ($logs->hasPages())
-                <div class="al-pagination">
-                    {{ $logs->links() }}
-                </div>
-            @endif
+            {{ $logs->links() }}
         </section>
 
         <aside class="al-card al-card--staff">

@@ -44,15 +44,42 @@ class ActivityLog extends Model
 
     public const CATEGORY_SHIFT = 'shift';
 
+    public const CATEGORY_PROMOTION = 'promotion';
+
+    /** Quản trị tài khoản nội bộ (thêm/sửa/khóa/lưu trữ). */
+    public const CATEGORY_USER = 'user';
+
+    /** Cấu hình tùy chọn món: nhóm tùy chọn và từng lựa chọn. */
+    public const CATEGORY_MODIFIER = 'modifier';
+
+    /** Sơ đồ bàn: khu vực, bàn và mã QR gọi món. */
+    public const CATEGORY_TABLE = 'table';
+
+    /** Kho nguyên liệu: nguyên liệu, nhóm nguyên liệu và đơn vị tính. */
+    public const CATEGORY_INGREDIENT = 'ingredient';
+
+    /** Thực đơn: sản phẩm, biến thể, công thức và danh mục món. */
+    public const CATEGORY_PRODUCT = 'product';
+
+    /** Kho hàng: phiếu nhập, phiếu xuất, điều chỉnh tồn và biến động kho. */
+    public const CATEGORY_STOCK = 'stock';
+
     public const CATEGORY_SYSTEM = 'system';
 
     /** @var array<string, array{label: string, icon: string}> */
     public const CATEGORIES = [
+        self::CATEGORY_USER => ['label' => 'Tài khoản', 'icon' => 'bi-people'],
         self::CATEGORY_ORDER => ['label' => 'Đơn hàng', 'icon' => 'bi-bag-check'],
         self::CATEGORY_KITCHEN => ['label' => 'Bếp', 'icon' => 'bi-fire'],
         self::CATEGORY_PRINT => ['label' => 'In ấn', 'icon' => 'bi-printer'],
         self::CATEGORY_AUTH => ['label' => 'Đăng nhập', 'icon' => 'bi-shield-lock'],
         self::CATEGORY_SHIFT => ['label' => 'Ca làm việc', 'icon' => 'bi-clock-history'],
+        self::CATEGORY_PROMOTION => ['label' => 'Khuyến mãi', 'icon' => 'bi-ticket-perforated'],
+        self::CATEGORY_MODIFIER => ['label' => 'Tùy chọn món', 'icon' => 'bi-sliders'],
+        self::CATEGORY_TABLE => ['label' => 'Bàn & khu vực', 'icon' => 'bi-grid-3x3-gap'],
+        self::CATEGORY_INGREDIENT => ['label' => 'Kho nguyên liệu', 'icon' => 'bi-box-seam'],
+        self::CATEGORY_PRODUCT => ['label' => 'Thực đơn', 'icon' => 'bi-cup-straw'],
+        self::CATEGORY_STOCK => ['label' => 'Kho hàng', 'icon' => 'bi-boxes'],
         self::CATEGORY_SYSTEM => ['label' => 'Hệ thống', 'icon' => 'bi-activity'],
     ];
 
@@ -63,11 +90,20 @@ class ActivityLog extends Model
      * @var array<string, array{0: string, 1: string, 2: string, 3: string}>
      */
     public const ACTIONS = [
+        'user.create' => ['Tạo tài khoản', self::CATEGORY_USER, 'bi-person-plus', 'success'],
+        'user.update' => ['Sửa tài khoản', self::CATEGORY_USER, 'bi-person-gear', 'info'],
+        'user.activate' => ['Kích hoạt tài khoản', self::CATEGORY_USER, 'bi-person-check', 'success'],
+        'user.deactivate' => ['Khóa tài khoản', self::CATEGORY_USER, 'bi-person-lock', 'warning'],
+        'user.archive' => ['Lưu trữ tài khoản', self::CATEGORY_USER, 'bi-person-dash', 'danger'],
+        'user.restore' => ['Khôi phục tài khoản', self::CATEGORY_USER, 'bi-arrow-counterclockwise', 'info'],
+        'user.purge' => ['Xóa vĩnh viễn tài khoản', self::CATEGORY_USER, 'bi-trash3', 'danger'],
+
         'auth.login' => ['Đăng nhập', self::CATEGORY_AUTH, 'bi-box-arrow-in-right', 'info'],
         'auth.login_failed' => ['Đăng nhập thất bại', self::CATEGORY_AUTH, 'bi-shield-exclamation', 'danger'],
         'auth.logout' => ['Đăng xuất', self::CATEGORY_AUTH, 'bi-box-arrow-right', 'muted'],
 
         'order.create' => ['Tạo đơn', self::CATEGORY_ORDER, 'bi-plus-circle', 'success'],
+        'order.qr' => ['Khách gọi món qua QR', self::CATEGORY_ORDER, 'bi-qr-code', 'success'],
         'order.item.add' => ['Thêm món', self::CATEGORY_ORDER, 'bi-bag-plus', 'success'],
         'order.item.update' => ['Sửa món', self::CATEGORY_ORDER, 'bi-pencil-square', 'info'],
         'order.item.remove' => ['Xóa món', self::CATEGORY_ORDER, 'bi-trash3', 'danger'],
@@ -77,6 +113,9 @@ class ActivityLog extends Model
         'order.confirm' => ['Gửi bếp', self::CATEGORY_ORDER, 'bi-send-check', 'success'],
         'order.checkout' => ['Thanh toán', self::CATEGORY_ORDER, 'bi-cash-coin', 'success'],
         'order.cancel' => ['Hủy đơn', self::CATEGORY_ORDER, 'bi-x-octagon', 'danger'],
+        'order.refund_request' => ['Yêu cầu hoàn tiền', self::CATEGORY_ORDER, 'bi-arrow-counterclockwise', 'warning'],
+        'order.refund_approve' => ['Duyệt hoàn tiền', self::CATEGORY_ORDER, 'bi-cash-stack', 'danger'],
+        'order.refund_reject' => ['Từ chối hoàn tiền', self::CATEGORY_ORDER, 'bi-slash-circle', 'muted'],
 
         'shift.open' => ['Mở ca', self::CATEGORY_SHIFT, 'bi-unlock', 'success'],
         'shift.spot' => ['Kiểm đếm ca', self::CATEGORY_SHIFT, 'bi-calculator', 'warning'],
@@ -89,19 +128,85 @@ class ActivityLog extends Model
         'print.kitchen_ticket' => ['In phiếu bếp', self::CATEGORY_PRINT, 'bi-printer', 'print'],
         'print.labels' => ['In tem ly', self::CATEGORY_PRINT, 'bi-tags', 'print'],
         'print.receipt' => ['In bill', self::CATEGORY_PRINT, 'bi-receipt', 'print'],
+        'print.receipt_share' => ['Gửi lại bill', self::CATEGORY_PRINT, 'bi-send', 'print'],
         'print.prebill' => ['In tạm tính', self::CATEGORY_PRINT, 'bi-file-earmark-text', 'print'],
+
+        'promotion.create' => ['Tạo khuyến mãi', self::CATEGORY_PROMOTION, 'bi-plus-circle', 'success'],
+        'promotion.update' => ['Sửa khuyến mãi', self::CATEGORY_PROMOTION, 'bi-pencil-square', 'info'],
+        'promotion.toggle' => ['Đổi trạng thái', self::CATEGORY_PROMOTION, 'bi-toggle-on', 'warning'],
+        'promotion.duplicate' => ['Nhân bản khuyến mãi', self::CATEGORY_PROMOTION, 'bi-files', 'info'],
+        'promotion.destroy' => ['Xóa khuyến mãi', self::CATEGORY_PROMOTION, 'bi-trash3', 'danger'],
+
+        'modifier.group_create' => ['Tạo nhóm tùy chọn', self::CATEGORY_MODIFIER, 'bi-plus-circle', 'success'],
+        'modifier.group_update' => ['Sửa nhóm tùy chọn', self::CATEGORY_MODIFIER, 'bi-pencil-square', 'info'],
+        'modifier.group_toggle' => ['Đổi trạng thái nhóm tùy chọn', self::CATEGORY_MODIFIER, 'bi-toggle-on', 'warning'],
+        'modifier.group_destroy' => ['Xóa nhóm tùy chọn', self::CATEGORY_MODIFIER, 'bi-trash3', 'danger'],
+
+        'table.reconcile' => ['Đồng bộ trạng thái bàn', self::CATEGORY_SYSTEM, 'bi-arrow-repeat', 'warning'],
+
+        'area.create' => ['Tạo khu vực', self::CATEGORY_TABLE, 'bi-plus-circle', 'success'],
+        'area.update' => ['Sửa khu vực', self::CATEGORY_TABLE, 'bi-pencil-square', 'info'],
+        'area.toggle' => ['Đổi trạng thái khu vực', self::CATEGORY_TABLE, 'bi-toggle-on', 'warning'],
+        'area.destroy' => ['Xóa khu vực', self::CATEGORY_TABLE, 'bi-trash3', 'danger'],
+        'table.create' => ['Tạo bàn', self::CATEGORY_TABLE, 'bi-plus-square', 'success'],
+        'table.update' => ['Sửa bàn', self::CATEGORY_TABLE, 'bi-pencil-square', 'info'],
+        'table.status' => ['Đổi trạng thái bàn', self::CATEGORY_TABLE, 'bi-bookmark', 'warning'],
+        'table.toggle' => ['Bật/tạm ẩn bàn', self::CATEGORY_TABLE, 'bi-toggle-on', 'warning'],
+        'table.destroy' => ['Xóa bàn', self::CATEGORY_TABLE, 'bi-trash3', 'danger'],
+        'table.qr_print' => ['In mã QR bàn', self::CATEGORY_TABLE, 'bi-qr-code', 'print'],
+        'table.qr_regenerate' => ['Tạo lại mã QR bàn', self::CATEGORY_TABLE, 'bi-arrow-repeat', 'warning'],
+
+        'ingredient.create' => ['Tạo nguyên liệu', self::CATEGORY_INGREDIENT, 'bi-plus-circle', 'success'],
+        'ingredient.update' => ['Sửa nguyên liệu', self::CATEGORY_INGREDIENT, 'bi-pencil-square', 'info'],
+        'ingredient.status' => ['Đổi trạng thái nguyên liệu', self::CATEGORY_INGREDIENT, 'bi-toggle-on', 'warning'],
+        'ingredient.destroy' => ['Xóa nguyên liệu', self::CATEGORY_INGREDIENT, 'bi-trash3', 'danger'],
+        'ingredient.group_create' => ['Tạo nhóm nguyên liệu', self::CATEGORY_INGREDIENT, 'bi-plus-circle', 'success'],
+        'ingredient.group_update' => ['Sửa nhóm nguyên liệu', self::CATEGORY_INGREDIENT, 'bi-pencil-square', 'info'],
+        'ingredient.group_status' => ['Đổi trạng thái nhóm nguyên liệu', self::CATEGORY_INGREDIENT, 'bi-toggle-on', 'warning'],
+        'ingredient.group_destroy' => ['Xóa nhóm nguyên liệu', self::CATEGORY_INGREDIENT, 'bi-trash3', 'danger'],
+        'ingredient.unit_create' => ['Tạo đơn vị tính', self::CATEGORY_INGREDIENT, 'bi-rulers', 'success'],
+        'ingredient.unit_update' => ['Sửa đơn vị tính', self::CATEGORY_INGREDIENT, 'bi-rulers', 'info'],
+        'ingredient.unit_destroy' => ['Xóa đơn vị tính', self::CATEGORY_INGREDIENT, 'bi-trash3', 'danger'],
+
+        'product.create' => ['Tạo sản phẩm', self::CATEGORY_PRODUCT, 'bi-plus-circle', 'success'],
+        'product.update' => ['Sửa sản phẩm', self::CATEGORY_PRODUCT, 'bi-pencil-square', 'info'],
+        'product.status' => ['Đổi trạng thái sản phẩm', self::CATEGORY_PRODUCT, 'bi-toggle-on', 'warning'],
+        'product.destroy' => ['Xóa sản phẩm', self::CATEGORY_PRODUCT, 'bi-trash3', 'danger'],
+        'product.archive' => ['Lưu trữ sản phẩm', self::CATEGORY_PRODUCT, 'bi-archive', 'danger'],
+        'product.restore' => ['Khôi phục sản phẩm', self::CATEGORY_PRODUCT, 'bi-arrow-counterclockwise', 'success'],
+        'product.variant_price' => ['Sửa giá biến thể', self::CATEGORY_PRODUCT, 'bi-cash-coin', 'warning'],
+        'product.category_create' => ['Tạo danh mục món', self::CATEGORY_PRODUCT, 'bi-plus-circle', 'success'],
+        'product.category_update' => ['Sửa danh mục món', self::CATEGORY_PRODUCT, 'bi-pencil-square', 'info'],
+        'product.category_status' => ['Đổi trạng thái danh mục món', self::CATEGORY_PRODUCT, 'bi-toggle-on', 'warning'],
+        'product.category_destroy' => ['Xóa danh mục món', self::CATEGORY_PRODUCT, 'bi-trash3', 'danger'],
+
+        'stock.receipt' => ['Lập phiếu nhập kho', self::CATEGORY_STOCK, 'bi-box-arrow-in-down', 'success'],
+        'stock.issue' => ['Lập phiếu xuất kho', self::CATEGORY_STOCK, 'bi-box-arrow-up', 'warning'],
+        'stock.adjust' => ['Điều chỉnh tồn kho', self::CATEGORY_STOCK, 'bi-sliders', 'info'],
 
         'system.request' => ['Thao tác khác', self::CATEGORY_SYSTEM, 'bi-activity', 'muted'],
     ];
 
     /** Vietnamese labels for meta keys shown as chips in the journal. */
     private const META_LABELS = [
+        'code' => 'Mã',
+        'unit' => 'Đơn vị',
+        'units' => 'Số đơn vị',
+        'refund_code' => 'Mã hoàn tiền',
+        'reason' => 'Lý do',
+        'refund_method' => 'Hình thức hoàn',
+        'decision_note' => 'Ghi chú duyệt',
+        'refund_total' => 'Đã hoàn',
         'quantity' => 'SL',
         'quantity_before' => 'SL trước',
+        'note' => 'Ghi chú',
         'quantity_after' => 'SL sau',
         'unit_price' => 'Đơn giá',
-        'note' => 'Ghi chú',
-        'modifiers' => 'Topping',
+        'product' => 'Sản phẩm',
+        'variant' => 'Biến thể',
+        'old_price' => 'Giá cũ',
+        'new_price' => 'Giá mới',
+        'orders' => 'Số đơn',
         'status' => 'Trạng thái',
         'from' => 'Từ',
         'to' => 'Đến',

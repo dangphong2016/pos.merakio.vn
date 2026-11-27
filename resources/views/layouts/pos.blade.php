@@ -10,11 +10,27 @@
     <link rel="stylesheet" href="{{ asset('assets/css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/bootstrap-icons.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/pos.css') }}?v={{ filemtime(public_path('assets/css/pos.css')) }}">
+    <script>
+        // Áp chế độ hiển thị trước khi vẽ để tránh nháy màu.
+        (function () {
+            var mode = 'light';
+            try {
+                var saved = localStorage.getItem('pos-ui');
+                if (saved === 'contrast' || saved === 'dark') mode = saved;
+            } catch (e) {}
+            document.documentElement.setAttribute('data-pos-ui', mode);
+        })();
+    </script>
     @stack('head')
 </head>
 <body>
+    <div class="pos-offline-banner" id="posOfflineBanner" role="alert" aria-live="assertive" hidden>
+        <i class="bi bi-wifi-off" aria-hidden="true"></i>
+        <span>Mất kết nối mạng — thao tác thêm món / thanh toán sẽ không được lưu. Kiểm tra Wi-Fi/Internet rồi thử lại.</span>
+    </div>
+
     <header class="pos-topbar">
-        <a href="{{ route('order.pos') }}" class="pos-brand">
+        <a href="{{ route(auth()->user()?->isKitchen() ? 'order.kitchen.index' : 'order.pos') }}" class="pos-brand">
             <span class="pos-brand__mark"><i class="bi bi-cup-hot-fill"></i></span>
             <span>
                 <span class="pos-brand__name d-block">Siêu Thị Trà Sữa</span>
@@ -24,25 +40,39 @@
 
         <div class="pos-topbar__spacer"></div>
 
-        <a href="{{ route('shift.index') }}" class="pos-fs" title="Ca làm việc" aria-label="Ca làm việc">
-            <i class="bi bi-clock-history" aria-hidden="true"></i>
-        </a>
-
-        @if (auth()->user()?->isAdmin())
-            <a href="{{ route('admin.reports.index') }}" class="pos-fs" title="Thống kê doanh số" aria-label="Thống kê doanh số">
-                <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
-            </a>
-        @endif
-
-        @if (auth()->user()?->canManageStore())
-            <a href="{{ route('admin.activity.index') }}" class="pos-fs" title="Nhật ký hoạt động nhân viên" aria-label="Nhật ký hoạt động nhân viên">
-                <i class="bi bi-clipboard-data" aria-hidden="true"></i>
-            </a>
+        @if (! auth()->user()?->isKitchen())
+            @include('layouts.partials.nav-menu')
         @endif
 
         <div class="pos-clock">
             <div class="pos-clock__time" id="posClockTime">{{ now()->format('H:i') }}</div>
             <div class="pos-clock__date" id="posClockDate">{{ now()->translatedFormat('l, d/m/Y') }}</div>
+        </div>
+
+        <div class="dropdown pos-view">
+            <button class="pos-fs pos-view__btn" id="posViewBtn" type="button"
+                    data-bs-toggle="dropdown" aria-expanded="false"
+                    title="Chế độ hiển thị" aria-label="Chế độ hiển thị">
+                <i class="bi bi-circle-half" aria-hidden="true"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="posViewBtn">
+                <li><h6 class="dropdown-header">Chế độ hiển thị</h6></li>
+                <li>
+                    <button class="dropdown-item" type="button" data-pos-ui-set="light">
+                        <i class="bi bi-sun me-2"></i>Sáng (mặc định)
+                    </button>
+                </li>
+                <li>
+                    <button class="dropdown-item" type="button" data-pos-ui-set="contrast">
+                        <i class="bi bi-circle-half me-2"></i>Tương phản cao
+                    </button>
+                </li>
+                <li>
+                    <button class="dropdown-item" type="button" data-pos-ui-set="dark">
+                        <i class="bi bi-moon-stars me-2"></i>Tối (ca đêm)
+                    </button>
+                </li>
+            </ul>
         </div>
 
         <button class="pos-fs" id="posFullscreenBtn" type="button"
@@ -57,12 +87,23 @@
                     <span class="pos-user__role">{{ auth()->user()?->role_label }}</span>
                 </span>
                 <span class="pos-user__avatar">{{ auth()->user()?->initials }}</span>
-                <i class="bi bi-chevron-down" style="font-size:11px;opacity:.6"></i>
+                <i class="bi bi-chevron-down" style="font-size:12px;opacity:.7"></i>
             </button>
             <ul class="dropdown-menu dropdown-menu-end">
                 <li class="px-3 py-2">
-                    <div class="fw-bold" style="font-size:13px">{{ auth()->user()?->name }}</div>
-                    <div class="text-muted" style="font-size:11.5px">{{ '@'.auth()->user()?->username }} · {{ auth()->user()?->role_label }}</div>
+                    <div class="fw-bold" style="font-size:14px">{{ auth()->user()?->name }}</div>
+                    <div class="text-muted" style="font-size:13px">{{ '@'.auth()->user()?->username }} · {{ auth()->user()?->role_label }}</div>
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <button class="dropdown-item" type="button" data-profile-open="name">
+                        <i class="bi bi-person-gear me-1"></i> Tài khoản của tôi
+                    </button>
+                </li>
+                <li>
+                    <button class="dropdown-item" type="button" data-profile-open="password">
+                        <i class="bi bi-shield-lock me-1"></i> Đổi mật khẩu
+                    </button>
                 </li>
                 <li><hr class="dropdown-divider"></li>
                 <li>
@@ -76,6 +117,8 @@
             </ul>
         </div>
     </header>
+
+    @include('layouts.partials.profile-modal')
 
     @yield('content')
 
@@ -91,6 +134,7 @@
             user: {!! json_encode(auth()->user()?->only(['id', 'name', 'username', 'role'])) !!},
             routes: {
                 pos: {!! json_encode(route('order.pos')) !!},
+                orders: {!! json_encode(route('order.history')) !!},
             },
             realtime: {
                 enabled: {{ config('broadcasting.default') === 'reverb' && config('broadcasting.connections.reverb.key') ? 'true' : 'false' }},
@@ -101,6 +145,47 @@
                 channel: 'pos.board',
             },
         };
+    </script>
+    <script>
+        (function () {
+            const root = document.querySelector('.pos-nav');
+            if (!root) return;
+
+            const toggle = root.querySelector('.pos-nav__toggle');
+            const panel = root.querySelector('.pos-nav__panel');
+
+            // Mở/đóng nhánh con (hỗ trợ nhiều cấp, không phụ thuộc độ sâu).
+            panel.addEventListener('click', function (e) {
+                const branch = e.target.closest('[data-nav-branch]');
+                if (!branch) return;
+                e.preventDefault();
+                e.stopPropagation();
+
+                const row = branch.closest('.pos-nav__row--branch');
+                if (!row) return;
+
+                const willOpen = !row.classList.contains('is-open');
+                row.classList.toggle('is-open', willOpen);
+                branch.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            });
+
+            // Đóng hết nhánh khi menu đóng lại.
+            root.addEventListener('hidden.bs.dropdown', function () {
+                root.querySelectorAll('.pos-nav__row--branch.is-open').forEach(function (row) {
+                    row.classList.remove('is-open');
+                    const btn = row.querySelector(':scope > [data-nav-branch]');
+                    if (btn) btn.setAttribute('aria-expanded', 'false');
+                });
+            });
+
+            // Phím tắt F1 mở/đóng menu chức năng.
+            document.addEventListener('keydown', function (e) {
+                if (e.key !== 'F1' || e.altKey || e.ctrlKey || e.metaKey) return;
+                if (!window.bootstrap || !bootstrap.Dropdown) return;
+                e.preventDefault();
+                bootstrap.Dropdown.getOrCreateInstance(toggle).toggle();
+            });
+        })();
     </script>
     <script>
         (function () {
@@ -165,6 +250,69 @@
             });
 
             sync();
+        })();
+    </script>
+    <script>
+        (function () {
+            const banner = document.getElementById('posOfflineBanner');
+            if (!banner) return;
+
+            function sync() {
+                const offline = navigator.onLine === false;
+                banner.hidden = !offline;
+                document.documentElement.classList.toggle('is-offline', offline);
+            }
+
+            window.addEventListener('offline', function () {
+                sync();
+                if (window.posToast) window.posToast('Mất kết nối mạng. Thao tác sẽ không được lưu.', 'error');
+            });
+
+            window.addEventListener('online', function () {
+                sync();
+                if (window.posToast) window.posToast('Đã có kết nối mạng trở lại.');
+            });
+
+            sync();
+        })();
+    </script>
+    <script>
+        (function () {
+            var root = document.documentElement;
+            var KEY = 'pos-ui';
+            var ICONS = { light: 'bi-sun', contrast: 'bi-circle-half', dark: 'bi-moon-stars' };
+
+            function apply(mode) {
+                if (mode !== 'contrast' && mode !== 'dark') mode = 'light';
+                root.setAttribute('data-pos-ui', mode);
+                try { localStorage.setItem(KEY, mode); } catch (e) {}
+
+                var btn = document.getElementById('posViewBtn');
+                if (btn) {
+                    var icon = btn.querySelector('i');
+                    if (icon) icon.className = 'bi ' + ICONS[mode];
+                }
+
+                document.querySelectorAll('[data-pos-ui-set]').forEach(function (el) {
+                    var on = el.getAttribute('data-pos-ui-set') === mode;
+                    el.classList.toggle('active', on);
+                    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+                });
+            }
+
+            var saved = root.getAttribute('data-pos-ui') || 'light';
+            apply(saved);
+
+            document.addEventListener('click', function (e) {
+                var opt = e.target.closest('[data-pos-ui-set]');
+                if (!opt) return;
+                apply(opt.getAttribute('data-pos-ui-set'));
+                var toggle = opt.closest('.dropdown') && opt.closest('.dropdown').querySelector('[data-bs-toggle="dropdown"]');
+                if (window.bootstrap && toggle) {
+                    var dd = bootstrap.Dropdown.getInstance(toggle);
+                    if (dd) dd.hide();
+                }
+            });
         })();
     </script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>

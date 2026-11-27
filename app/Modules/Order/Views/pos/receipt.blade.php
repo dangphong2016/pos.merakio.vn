@@ -174,6 +174,17 @@
             font-weight: 700;
         }
 
+        .r-refund {
+            margin: 6px 0;
+            padding: 4px 6px;
+            border: 1px dashed #b91c1c;
+            color: #b91c1c;
+            text-align: center;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .5px;
+        }
+
         .r-toolbar {
             width: {{ $width }}mm;
             margin: 16px auto 0;
@@ -204,6 +215,24 @@
             color: #fff;
         }
 
+        /* Màn hình: chữ dễ đọc tại quầy; khi in vẫn giữ cỡ cho khổ 80mm. */
+        @media screen {
+            html, body {
+                font-size: 13px;
+                line-height: 1.45;
+            }
+
+            .r-sub { font-size: 11.5px; }
+            .r-items { font-size: 12.5px; }
+            .r-items th { font-size: 11px; }
+            .r-item-note { font-size: 11px; }
+            .r-row { font-size: 12.5px; }
+            .r-pill { font-size: 11px; }
+            .r-thanks { font-size: 12.5px; }
+            .r-foot { font-size: 10.5px; }
+            .r-refund { font-size: 12px; }
+        }
+
         @media print {
             html, body {
                 width: {{ $width }}mm;
@@ -227,7 +256,11 @@
             <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="vertical-align:-2px"><path d="M5 1.5A1.5 1.5 0 0 1 6.5 0h3A1.5 1.5 0 0 1 11 1.5V3H5V1.5z"/><path d="M3 4h10a2 2 0 0 1 2 2v4h-2v3H5v-3H1V6a2 2 0 0 1 2-2zm2 6v3h6V8H5v2z"/></svg>
             In bill
         </button>
-        <a href="{{ route('order.pos') }}">Đóng</a>
+        @if ($public ?? false)
+            <button type="button" onclick="window.close()">Đóng</button>
+        @else
+            <a href="{{ route('order.history') }}">Đơn hôm nay</a>
+        @endif
     </div>
 
     <div class="receipt" id="receipt">
@@ -250,6 +283,10 @@
 
         <div class="r-title">{{ $prebill ? 'Phiếu tạm tính' : 'Hóa đơn thanh toán' }}</div>
 
+        @if ((float) $order->refunded_amount > 0)
+            <div class="r-refund">*** ĐÃ HOÀN TIỀN {{ vnd($order->refunded_amount) }} ***</div>
+        @endif
+
         <div class="r-meta">
             <div class="r-meta-row"><span>Số HĐ</span><strong>{{ $order->code }}</strong></div>
             <div class="r-meta-row"><span>Thời gian</span><strong>{{ $printedAt->format('H:i d/m/Y') }}</strong></div>
@@ -257,6 +294,9 @@
                 <span>Hình thức</span>
                 <strong>{{ $order->table?->name ?? 'Mang về' }}@if ($order->table?->area) · {{ $order->table->area->name }}@endif</strong>
             </div>
+            @if ($order->isOnlineOrder())
+                <div class="r-meta-row"><span>Kênh bán</span><strong>{{ $order->channel_label }} · Online</strong></div>
+            @endif
             <div class="r-meta-row"><span>Thu ngân</span><strong>{{ $order->creator?->name ?? auth()->user()?->name ?? '—' }}</strong></div>
             @if ($order->customer_name)
                 <div class="r-meta-row"><span>Khách hàng</span><strong>{{ $order->customer_name }}</strong></div>
@@ -300,6 +340,15 @@
         <div class="r-row"><span>Tạm tính ({{ $order->items->count() }} món)</span><span>{{ vnd($order->subtotal) }}</span></div>
         @if ((float) $order->discount_amount > 0)
             <div class="r-row"><span>Giảm giá</span><span>-{{ vnd($order->discount_amount) }}</span></div>
+        @endif
+        @if ((float) $order->promotion_discount > 0)
+            <div class="r-row">
+                <span>KM {{ $order->promotion_code ?: 'khuyến mãi' }}</span>
+                <span>-{{ vnd($order->promotion_discount) }}</span>
+            </div>
+            @if ($order->promotion_name)
+                <div class="r-item-note">{{ $order->promotion_name }}</div>
+            @endif
         @endif
         <div class="r-row r-total"><span>TỔNG CỘNG</span><span>{{ vnd($order->total) }}</span></div>
 

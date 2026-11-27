@@ -1,0 +1,6 @@
+*
+!.gitignore
+!products/
+!variants/
+products/.gitignore
+variants/.gitignore

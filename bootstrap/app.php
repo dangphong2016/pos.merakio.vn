@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureStoreManager;
 use App\Http\Middleware\LogStaffActivity;
+use App\Http\Middleware\RestrictKitchenDevice;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,11 +17,16 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn () => route('auth.login'));
-        $middleware->redirectUsersTo(fn () => route('order.pos'));
+        $middleware->redirectUsersTo(
+            fn (Request $request) => route(
+                $request->user()?->isKitchen() ? 'order.kitchen.index' : 'order.pos'
+            ),
+        );
 
         // Safety net for the staff activity journal: catches any mutating
         // request that a controller did not instrument explicitly.
         $middleware->web(append: [
+            RestrictKitchenDevice::class,
             LogStaffActivity::class,
         ]);
 

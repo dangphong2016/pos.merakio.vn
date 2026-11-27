@@ -47,6 +47,9 @@
             <div><span>Tổng đơn</span><strong>{{ vnd($order->total) }}</strong></div>
             <div><span>Đã thu</span><strong>{{ vnd($order->paid_amount) }}</strong></div>
             <div><span>Giảm giá</span><strong>{{ vnd($order->discount_amount) }}</strong></div>
+            @if ((float) $order->promotion_discount > 0)
+                <div><span>Khuyến mãi {{ $order->promotion_code }}</span><strong>{{ vnd($order->promotion_discount) }}</strong></div>
+            @endif
         </div>
     </div>
 

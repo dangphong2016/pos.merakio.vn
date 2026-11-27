@@ -5,6 +5,7 @@ namespace App\Modules\Report\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Order\Models\Order;
+use App\Modules\Order\Models\OrderRefund;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -23,11 +24,27 @@ class SalesReportController extends Controller
         $completed = Order::query()
             ->where('status', Order::STATUS_COMPLETED)
             ->whereBetween('checked_out_at', [$from, $to->copy()->endOfDay()])
-            ->get(['id', 'code', 'type', 'total', 'discount_amount', 'payment_method', 'created_by', 'checked_out_at']);
+            ->get(['id', 'code', 'type', 'source', 'channel', 'channel_type', 'total', 'discount_amount', 'promotion_discount', 'payment_method', 'created_by', 'checked_out_at']);
 
-        $revenue = (float) $completed->sum('total');
+        // Hoàn tiền: hoàn một phần trừ vào doanh thu của đơn còn completed; hoàn toàn
+        // bộ chuyển đơn sang status refunded nên đã bị loại khỏi $completed.
+        $refunds = OrderRefund::query()
+            ->approved()
+            ->whereIn('order_id', $completed->pluck('id')->all())
+            ->get(['id', 'order_id', 'amount', 'method', 'decided_at']);
+
+        $partialRefund = (float) $refunds->sum('amount');
+
+        $fullyRefunded = Order::query()
+            ->where('status', Order::STATUS_REFUNDED)
+            ->whereBetween('checked_out_at', [$from, $to->copy()->endOfDay()])
+            ->get(['id', 'total']);
+
+        $refundTotal = $partialRefund + (float) $fullyRefunded->sum('total');
+
+        $revenue = (float) $completed->sum('total') - $partialRefund;
         $orderCount = $completed->count();
-        $discount = (float) $completed->sum('discount_amount');
+        $discount = (float) $completed->sum('discount_amount') + (float) $completed->sum('promotion_discount');
 
         $cancelled = Order::query()
             ->where('status', Order::STATUS_CANCELLED)
@@ -37,8 +54,9 @@ class SalesReportController extends Controller
         $items = $this->itemsSummary($from, $to);
         $itemsSold = (float) $items->sum('qty');
 
-        $daily = $this->dailySeries($completed, $from, $to);
-        $hourly = $this->hourlySeries($completed);
+        $daily = $this->dailySeries($completed, $from, $to, $refunds);
+        $hourly = $this->hourlySeries($completed, $refunds);
+        $channels = $this->channelBreakdown($completed, $refunds);
 
         $peakHour = null;
         foreach ($hourly as $row) {
@@ -67,16 +85,23 @@ class SalesReportController extends Controller
                 'average' => $orderCount > 0 ? $revenue / $orderCount : 0.0,
                 'items' => $itemsSold,
                 'discount' => $discount,
+                'refunds' => $refundTotal,
+                'refunded_orders' => $fullyRefunded->count(),
                 'cancelled' => $cancelled->count(),
                 'cancelled_value' => (float) $cancelled->sum('total'),
                 'takeaway' => $completed->where('type', Order::TYPE_TAKEAWAY)->count(),
                 'dine_in' => $completed->where('type', Order::TYPE_DINE_IN)->count(),
+                'online_orders' => $completed->where('channel_type', Order::CHANNEL_TYPE_ONLINE)->count(),
+                'offline_orders' => $completed->where('channel_type', Order::CHANNEL_TYPE_OFFLINE)->count(),
+                'online_revenue' => (float) $completed->where('channel_type', Order::CHANNEL_TYPE_ONLINE)->sum('total'),
+                'offline_revenue' => (float) $completed->where('channel_type', Order::CHANNEL_TYPE_OFFLINE)->sum('total'),
                 'peak_hour' => $peakHour,
                 'best_day' => $bestDay,
             ],
             'daily' => $daily,
             'hourly' => $hourly,
-            'payments' => $this->paymentBreakdown($completed),
+            'payments' => $this->paymentBreakdown($completed, $refunds),
+            'channels' => $channels,
             'products' => $items->take(12),
             'staff' => $this->staffBreakdown($completed),
         ]);
@@ -166,11 +191,13 @@ class SalesReportController extends Controller
      * Revenue per calendar day, including empty days so the chart keeps its shape.
      *
      * @param  Collection<int, Order>  $completed
+     * @param  Collection<int, OrderRefund>  $refunds
      * @return array<int, array{date: string, label: string, short: string, revenue: float, orders: int, percent: float}>
      */
-    private function dailySeries(Collection $completed, Carbon $from, Carbon $to): array
+    private function dailySeries(Collection $completed, Carbon $from, Carbon $to, Collection $refunds = new Collection): array
     {
         $byDay = $completed->groupBy(fn (Order $order) => $order->checked_out_at?->format('Y-m-d') ?? '');
+        $refundsByDay = $refunds->groupBy(fn (OrderRefund $refund) => $refund->decided_at?->format('Y-m-d') ?? '');
 
         $days = [];
         $cursor = $from->copy();
@@ -178,12 +205,14 @@ class SalesReportController extends Controller
         while ($cursor->lessThanOrEqualTo($to)) {
             $key = $cursor->format('Y-m-d');
             $group = $byDay->get($key, collect());
+            $refundForDay = (float) ($refundsByDay->get($key)?->sum('amount') ?? 0);
 
             $days[] = [
                 'date' => $key,
                 'label' => $cursor->format('d/m/Y'),
                 'short' => $cursor->format('d/m'),
-                'revenue' => (float) $group->sum('total'),
+                'revenue' => max(0, (float) $group->sum('total') - $refundForDay),
+                'refunds' => $refundForDay,
                 'orders' => $group->count(),
                 'percent' => 0.0,
             ];
@@ -204,16 +233,19 @@ class SalesReportController extends Controller
      * Revenue per hour of the day (0–23) across the range.
      *
      * @param  Collection<int, Order>  $completed
+     * @param  Collection<int, OrderRefund>  $refunds
      * @return array<int, array{hour: int, label: string, revenue: float, orders: int, percent: float}>
      */
-    private function hourlySeries(Collection $completed): array
+    private function hourlySeries(Collection $completed, Collection $refunds = new Collection): array
     {
         $rows = [];
         $max = 0.0;
+        $refundsByHour = $refunds->groupBy(fn (OrderRefund $refund) => $refund->decided_at?->hour ?? 0);
 
         for ($hour = 0; $hour < 24; $hour++) {
             $group = $completed->filter(fn (Order $order) => $order->checked_out_at?->hour === $hour);
-            $revenue = (float) $group->sum('total');
+            $refundForHour = (float) ($refundsByHour->get($hour)?->sum('amount') ?? 0);
+            $revenue = max(0, (float) $group->sum('total') - $refundForHour);
             $max = max($max, $revenue);
 
             $rows[] = [
@@ -233,26 +265,60 @@ class SalesReportController extends Controller
     }
 
     /**
+     * Doanh thu theo kênh bán (GrabFood, ShopeeFood, khách ghé mua...).
+     * Doanh thu từng kênh đã trừ phần hoàn tiền của các đơn thuộc kênh đó.
+     *
      * @param  Collection<int, Order>  $completed
+     * @param  Collection<int, OrderRefund>  $refunds
+     * @return array<int, array{key: string, label: string, group: string, icon: string, orders: int, revenue: float, percent: float}>
+     */
+    private function channelBreakdown(Collection $completed, Collection $refunds = new Collection): array
+    {
+        $refundsByOrder = $refunds->groupBy('order_id')->map(fn (Collection $group) => (float) $group->sum('amount'));
+
+        $total = max(0, (float) $completed->sum('total') - (float) $refunds->sum('amount'));
+
+        return $completed
+            ->groupBy(fn (Order $order) => (string) ($order->channel ?: Order::CHANNEL_DINE_IN))
+            ->map(function (Collection $group, string $key) use ($refundsByOrder, $total) {
+                $refund = (float) $group->sum(fn (Order $order) => (float) ($refundsByOrder[$order->id] ?? 0));
+                $revenue = max(0, (float) $group->sum('total') - $refund);
+
+                return [
+                    'key' => $key,
+                    'label' => Order::channelLabel($key),
+                    'group' => Order::channelGroup($key),
+                    'icon' => Order::CHANNELS[$key]['icon'] ?? 'bi-shop',
+                    'orders' => $group->count(),
+                    'revenue' => $revenue,
+                    'percent' => $total > 0 ? round($revenue / $total * 100, 1) : 0.0,
+                ];
+            })
+            ->sortByDesc('revenue')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  Collection<int, Order>  $completed
+     * @param  Collection<int, OrderRefund>  $refunds
      * @return array<int, array{key: string, label: string, icon: string, revenue: float, orders: int, percent: float}>
      */
-    private function paymentBreakdown(Collection $completed): array
+    private function paymentBreakdown(Collection $completed, Collection $refunds = new Collection): array
     {
         $labels = [
             'cash' => ['Tiền mặt', 'bi-cash-stack'],
             'transfer' => ['Chuyển khoản', 'bi-bank'],
-            'card' => ['Thẻ', 'bi-credit-card'],
-            'momo' => ['MoMo', 'bi-phone'],
-            'vnpay' => ['VNPay', 'bi-qr-code'],
         ];
 
-        $total = (float) $completed->sum('total');
+        $total = (float) $completed->sum('total') - (float) $refunds->sum('amount');
+        $refundsByMethod = $refunds->groupBy('method')->map(fn (Collection $group) => (float) $group->sum('amount'));
 
         return $completed
             ->groupBy(fn (Order $order) => (string) ($order->payment_method ?: 'cash'))
-            ->map(function (Collection $group, string $key) use ($labels, $total) {
+            ->map(function (Collection $group, string $key) use ($labels, $total, $refundsByMethod) {
                 $meta = $labels[$key] ?? [ucfirst($key), 'bi-wallet2'];
-                $revenue = (float) $group->sum('total');
+                $revenue = max(0, (float) $group->sum('total') - (float) ($refundsByMethod[$key] ?? 0));
 
                 return [
                     'key' => $key,

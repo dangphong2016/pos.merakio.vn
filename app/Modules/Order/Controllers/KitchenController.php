@@ -7,6 +7,7 @@ use App\Modules\Audit\Support\ActivityLogger;
 use App\Modules\Order\Models\Order;
 use App\Modules\Order\Models\OrderItem;
 use App\Modules\Order\Models\OrderItemModifier;
+use App\Modules\Order\Support\BoardBroadcaster;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -51,6 +52,8 @@ class KitchenController extends Controller
         };
 
         $item->save();
+
+        BoardBroadcaster::push('kitchen.item');
 
         ActivityLogger::log(
             'kitchen.item',
@@ -178,6 +181,8 @@ class KitchenController extends Controller
                 'short_code' => substr($order->code, -4),
                 'type' => $order->type,
                 'type_label' => $order->isTakeaway() ? 'Mang về' : 'Tại bàn',
+                'source' => $order->source ?? Order::SOURCE_POS,
+                'is_qr' => $order->isQrOrder(),
                 'table' => $order->table?->name,
                 'area' => $order->table?->area?->name,
                 'note' => $order->note,

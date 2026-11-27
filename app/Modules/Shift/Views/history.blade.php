@@ -183,7 +183,9 @@
     </div>
 
     @if ($shifts->hasPages())
-        <div class="al-pagination">{{ $shifts->links() }}</div>
+        <div class="pos-pagination-card">
+            {{ $shifts->links() }}
+        </div>
     @endif
 </div>
 @endsection

@@ -18,7 +18,9 @@ class ReceiptController extends Controller
     {
         $order->loadMissing(['items.modifiers', 'table.area', 'creator']);
 
-        $prebill = $request->boolean('prebill') || $order->status !== Order::STATUS_COMPLETED;
+        // Đơn đã hoàn tiền vẫn in như hóa đơn đã thanh toán, kèm dấu "đã hoàn tiền".
+        $charged = in_array($order->status, [Order::STATUS_COMPLETED, Order::STATUS_REFUNDED], true);
+        $prebill = $request->boolean('prebill') || ! $charged;
 
         ActivityLogger::log(
             $prebill ? 'print.prebill' : 'print.receipt',
@@ -34,6 +36,28 @@ class ReceiptController extends Controller
             'order' => $order,
             'autoPrint' => $request->boolean('auto'),
             'prebill' => $prebill,
+            'public' => false,
+        ]);
+    }
+
+    /**
+     * Bill công khai cho khách: truy cập bằng link có chữ ký (7 ngày) do
+     * nhân viên gửi, không cần đăng nhập. Chỉ đơn đã thanh toán mới xem được.
+     */
+    public function publicShow(Request $request, Order $order): View
+    {
+        abort_unless(
+            in_array($order->status, [Order::STATUS_COMPLETED, Order::STATUS_REFUNDED], true),
+            404,
+        );
+
+        $order->loadMissing(['items.modifiers', 'table.area', 'creator']);
+
+        return view('order::pos.receipt', [
+            'order' => $order,
+            'autoPrint' => false,
+            'prebill' => false,
+            'public' => true,
         ]);
     }
 }

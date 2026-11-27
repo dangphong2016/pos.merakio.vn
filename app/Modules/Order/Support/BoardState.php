@@ -20,6 +20,7 @@ class BoardState
     {
         $tables = DiningTable::query()
             ->with(['area:id,name', 'openOrder.items'])
+            ->visible()
             ->orderBy('area_id')
             ->orderBy('sort_order')
             ->get();
@@ -55,9 +56,11 @@ class BoardState
 
         $stats = [
             'total' => $tables->count(),
-            'available' => $tables->where('status', 'available')->count(),
+            // Tinh tu payload da tinh status theo don mo: neu cot dining_tables.status
+            // bi lech thi so lieu van dung voi nhung gi the ban dang hien thi.
+            'available' => $tablesPayload->where('status', 'available')->count(),
             'occupied' => $tablesPayload->where('status', 'occupied')->count(),
-            'reserved' => $tables->where('status', 'reserved')->count(),
+            'reserved' => $tablesPayload->where('status', 'reserved')->count(),
             'takeaway_open' => $takeaways->count(),
             'revenue_today' => $revenueToday,
             'revenue_today_text' => vnd_short($revenueToday),
@@ -82,6 +85,12 @@ class BoardState
             'id' => $order->id,
             'code' => $order->code,
             'type' => $order->type,
+            'source' => $order->source ?? Order::SOURCE_POS,
+            'channel' => $order->channel,
+            'channel_label' => $order->channel_label,
+            'channel_type' => $order->channel_type,
+            'is_online' => $order->isOnlineOrder(),
+            'is_qr' => $order->isQrOrder(),
             'status' => $order->status,
             'customer_name' => $order->customer_name,
             'total' => (float) $order->total,
