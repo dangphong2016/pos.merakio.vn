@@ -47,6 +47,11 @@
             return audio;
         };
 
+        // Mo khoa autoplay bang MOT lan phat cam (muted + volume 0) va giu
+        // nguyen trang thai cam sau do. Tuyet doi khong bat lai am thanh trong
+        // unlock: pause() tren mobile dung lai bat dong bo, nen neu unmute ngay
+        // thi vai tram ms dau cua file se lot ra ngoai -> nghe nhu tieng
+        // "kaching" thanh toan du nguoi dung chi vua cham/nhan vao trang.
         const unlock = () => {
             if (unlocked) return;
             unlocked = true;
@@ -55,15 +60,19 @@
 
             const a = el();
             a.muted = true;
+            a.volume = 0;
+            const silent = () => {
+                try { a.pause(); a.currentTime = 0; } catch (e) { /* ignore */ }
+            };
             const p = a.play();
             if (p && p.then) {
-                p.then(() => { a.pause(); a.currentTime = 0; a.muted = false; })
-                    .catch(() => { a.muted = false; });
+                p.then(silent, silent);
             } else {
-                a.pause();
-                a.currentTime = 0;
-                a.muted = false;
+                silent();
             }
+            // Neu play() khong bao gio resolve (buffer tre tren mang yeu) van
+            // phai dung lai, tranh file chay ngam toi luc thanh toan.
+            setTimeout(silent, 400);
         };
 
         document.addEventListener('pointerdown', unlock, true);
@@ -72,8 +81,11 @@
         return {
             play() {
                 const a = el();
-                try { a.currentTime = 0; } catch (e) { /* ignore */ }
+                // Element dang o trang thai cam luc nghi: bat am thanh ngay
+                // truoc khi phat that, khi media da pause han.
                 a.muted = false;
+                a.volume = 0.9;
+                try { a.currentTime = 0; } catch (e) { /* ignore */ }
                 const p = a.play();
                 if (p && p.catch) p.catch(() => {});
             },
