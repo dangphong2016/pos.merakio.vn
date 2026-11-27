@@ -138,44 +138,6 @@
             ],
         ],
         [
-            'title' => 'Kho nguyên liệu',
-            'icon' => 'bi-box-seam',
-            'items' => [
-                [
-                    'label' => 'Nguyên liệu',
-                    'icon' => 'bi-box-seam',
-                    'can' => 'admin',
-                    'match' => 'admin.ingredients.*',
-                    'children' => [
-                        [
-                            'label' => 'Danh sách nguyên liệu',
-                            'icon' => 'bi-list-ul',
-                            'route' => 'admin.ingredients.index',
-                            'match' => 'admin.ingredients.index',
-                        ],
-                        [
-                            'label' => 'Thêm nguyên liệu',
-                            'icon' => 'bi-plus-square',
-                            'route' => 'admin.ingredients.create',
-                            'match' => 'admin.ingredients.create',
-                        ],
-                        [
-                            'label' => 'Nhóm nguyên liệu',
-                            'icon' => 'bi-collection',
-                            'route' => 'admin.ingredients.groups.index',
-                            'match' => 'admin.ingredients.groups.*',
-                        ],
-                        [
-                            'label' => 'Đơn vị tính',
-                            'icon' => 'bi-rulers',
-                            'route' => 'admin.ingredients.units.index',
-                            'match' => 'admin.ingredients.units.*',
-                        ],
-                    ],
-                ],
-            ],
-        ],
-        [
             'title' => 'Kho hàng',
             'icon' => 'bi-boxes',
             'items' => [
@@ -218,6 +180,44 @@
                     'desc' => 'Mọi thay đổi tồn theo từng mặt hàng',
                     'match' => 'admin.stock.movements.*',
                     'can' => 'admin',
+                ],
+            ],
+        ],
+        [
+            'title' => 'Kho nguyên liệu',
+            'icon' => 'bi-box-seam',
+            'items' => [
+                [
+                    'label' => 'Nguyên liệu',
+                    'icon' => 'bi-box-seam',
+                    'can' => 'admin',
+                    'match' => 'admin.ingredients.*',
+                    'children' => [
+                        [
+                            'label' => 'Danh sách nguyên liệu',
+                            'icon' => 'bi-list-ul',
+                            'route' => 'admin.ingredients.index',
+                            'match' => 'admin.ingredients.index',
+                        ],
+                        [
+                            'label' => 'Thêm nguyên liệu',
+                            'icon' => 'bi-plus-square',
+                            'route' => 'admin.ingredients.create',
+                            'match' => 'admin.ingredients.create',
+                        ],
+                        [
+                            'label' => 'Nhóm nguyên liệu',
+                            'icon' => 'bi-collection',
+                            'route' => 'admin.ingredients.groups.index',
+                            'match' => 'admin.ingredients.groups.*',
+                        ],
+                        [
+                            'label' => 'Đơn vị tính',
+                            'icon' => 'bi-rulers',
+                            'route' => 'admin.ingredients.units.index',
+                            'match' => 'admin.ingredients.units.*',
+                        ],
+                    ],
                 ],
             ],
         ],
