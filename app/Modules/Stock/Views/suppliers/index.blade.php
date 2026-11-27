@@ -9,6 +9,14 @@
 @section('content')
 @php
     $hasFilters = $filters['q'] !== '' || $filters['state'] !== '';
+    $totalResults = $suppliers->total();
+
+    $activeParams = array_filter([
+        'q' => $filters['q'] !== '' ? $filters['q'] : null,
+        'state' => $filters['state'] !== '' ? $filters['state'] : null,
+    ], fn ($value) => $value !== null);
+
+    $stateLabels = ['active' => 'Đang hoạt động', 'inactive' => 'Tạm ngưng'];
 @endphp
 
 <div class="pos-page st-page">
@@ -77,38 +85,71 @@
         </div>
     </div>
 
-    <section class="st-panel">
-        <form class="st-filters" method="GET" action="{{ route('admin.stock.suppliers.index') }}">
-            <div class="st-search">
-                <i class="bi bi-search" aria-hidden="true"></i>
-                <input type="search" name="q" value="{{ $filters['q'] }}" class="form-control"
-                       placeholder="Tìm theo tên, mã, người liên hệ, SĐT, email…" aria-label="Tìm nhà cung cấp">
+    <section class="st-panel st-filter-panel">
+        <form class="st-filters" method="GET" action="{{ route('admin.stock.suppliers.index') }}" data-stock-filter>
+            <div class="st-filter-row">
+                <div class="st-search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" name="q" value="{{ $filters['q'] }}" class="form-control"
+                           placeholder="Tìm theo tên, mã, người liên hệ, SĐT, email…" aria-label="Tìm nhà cung cấp"
+                           data-filter-search autocomplete="off">
+                    <button type="button" class="st-search__clear" data-filter-clear
+                            aria-label="Xóa từ khóa" @if ($filters['q'] === '') hidden @endif>
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+
+                <div class="st-filter-select">
+                    <select name="state" class="form-select" data-auto-submit aria-label="Trạng thái">
+                        <option value="">Mọi trạng thái</option>
+                        <option value="active" @selected($filters['state'] === 'active')>Đang hoạt động</option>
+                        <option value="inactive" @selected($filters['state'] === 'inactive')>Tạm ngưng</option>
+                    </select>
+                </div>
+
+                <button class="btn btn-brand st-filter-submit" type="submit">
+                    <i class="bi bi-funnel me-1"></i> Lọc
+                </button>
             </div>
 
-            <select name="state" class="form-select" data-auto-submit aria-label="Trạng thái">
-                <option value="">Mọi trạng thái</option>
-                <option value="active" @selected($filters['state'] === 'active')>Đang hoạt động</option>
-                <option value="inactive" @selected($filters['state'] === 'inactive')>Tạm ngưng</option>
-            </select>
+            <div class="st-filter-meta">
+                <span class="st-result-count" aria-live="polite">
+                    <i class="bi bi-truck"></i>
+                    Tìm thấy <strong>{{ number_format($totalResults, 0, ',', '.') }}</strong> nhà cung cấp
+                </span>
 
-            <button class="btn btn-soft" type="submit"><i class="bi bi-funnel me-1"></i> Lọc</button>
+                @if ($hasFilters)
+                    <span class="st-chips">
+                        <span class="st-chips__label">Đang lọc:</span>
 
-            @if ($hasFilters)
-                <a class="btn btn-ghost" href="{{ route('admin.stock.suppliers.index') }}">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i> Đặt lại
-                </a>
-            @endif
+                        @if ($filters['q'] !== '')
+                            <a class="st-chip" href="{{ route('admin.stock.suppliers.index', array_diff_key($activeParams, ['q' => true])) }}">
+                                <i class="bi bi-search"></i> “{{ \Illuminate\Support\Str::limit($filters['q'], 28) }}”
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
 
-            <span class="st-count-chip ms-auto">
-                <i class="bi bi-truck"></i> {{ $suppliers->total() }} nhà cung cấp
-            </span>
+                        @if ($filters['state'] !== '')
+                            <a class="st-chip st-chip--muted" href="{{ route('admin.stock.suppliers.index', array_diff_key($activeParams, ['state' => true])) }}">
+                                <i class="bi {{ $filters['state'] === 'active' ? 'bi-broadcast' : 'bi-pause-circle' }}"></i>
+                                {{ $stateLabels[$filters['state']] ?? $filters['state'] }}
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
+
+                        <a class="st-reset-link" href="{{ route('admin.stock.suppliers.index') }}">
+                            <i class="bi bi-arrow-counterclockwise"></i> Đặt lại
+                        </a>
+                    </span>
+                @endif
+            </div>
         </form>
     </section>
 
     @if ($suppliers->isEmpty())
         <section class="st-panel st-empty">
             <div class="st-empty__icon"><i class="bi bi-truck"></i></div>
-            <h2>Chưa có nhà cung cấp nào</h2>
+            <h2>{{ $hasFilters ? 'Không có nhà cung cấp phù hợp' : 'Chưa có nhà cung cấp nào' }}</h2>
             <p>
                 @if ($hasFilters)
                     Không tìm thấy nhà cung cấp phù hợp với bộ lọc hiện tại.
@@ -246,6 +287,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('assets/js/stock-filters.js') }}?v={{ filemtime(public_path('assets/js/stock-filters.js')) }}"></script>
 <script>
     (function () {
         var modal = document.getElementById('stSupplierDeleteModal');
@@ -260,12 +302,6 @@
             });
         }
 
-        document.querySelectorAll('[data-auto-submit]').forEach(function (select) {
-            select.addEventListener('change', function () {
-                var form = select.closest('form');
-                if (form) form.submit();
-            });
-        });
     })();
 </script>
 @endpush

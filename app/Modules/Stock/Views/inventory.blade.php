@@ -9,6 +9,20 @@
 @section('content')
 @php
     $hasFilters = $filters['q'] !== '' || $filters['state'] !== '' || $filters['sort'] !== 'name';
+    $totalResults = $ingredients->total() + $products->total();
+
+    $activeParams = array_filter([
+        'q' => $filters['q'] !== '' ? $filters['q'] : null,
+        'state' => $filters['state'] !== '' ? $filters['state'] : null,
+        'sort' => $filters['sort'] !== 'name' ? $filters['sort'] : null,
+    ], fn ($value) => $value !== null);
+
+    $stateLabels = ['low' => 'Sắp hết', 'out' => 'Đã hết'];
+    $sortLabels = [
+        'stock_asc' => 'Tồn ít nhất',
+        'stock_desc' => 'Tồn nhiều nhất',
+        'value' => 'Giá trị cao nhất',
+    ];
 
     $ingredientState = function ($ingredient) {
         if ((float) $ingredient->stock_quantity <= 0) {
@@ -113,34 +127,100 @@
         </div>
     </div>
 
-    <section class="st-panel">
-        <form class="st-filters" method="GET" action="{{ route('admin.stock.inventory') }}">
-            <div class="st-search">
-                <i class="bi bi-search" aria-hidden="true"></i>
-                <input type="search" name="q" value="{{ $filters['q'] }}" class="form-control"
-                       placeholder="Tìm nguyên liệu / sản phẩm theo tên hoặc mã…" aria-label="Tìm hàng hóa">
+    <section class="st-panel st-filter-panel">
+        <form class="st-filters" method="GET" action="{{ route('admin.stock.inventory') }}" data-stock-filter>
+            <div class="st-filter-row">
+                <div class="st-search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" name="q" value="{{ $filters['q'] }}" class="form-control"
+                           placeholder="Tìm theo tên hoặc mã hàng hóa…" aria-label="Tìm hàng hóa"
+                           data-filter-search autocomplete="off">
+                    <button type="button" class="st-search__clear" data-filter-clear
+                            aria-label="Xóa từ khóa" @if ($filters['q'] === '') hidden @endif>
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+
+                <div class="st-seg" role="radiogroup" aria-label="Tình trạng tồn kho">
+                    <label class="st-seg__item">
+                        <input type="radio" name="state" value="" data-auto-submit
+                               @checked($filters['state'] === '')>
+                        <span>Tất cả</span>
+                    </label>
+                    <label class="st-seg__item st-seg__item--low">
+                        <input type="radio" name="state" value="low" data-auto-submit
+                               @checked($filters['state'] === 'low')>
+                        <span><i class="bi bi-exclamation-triangle"></i> Sắp hết
+                            <em class="st-seg__count">{{ number_format($stats['low'], 0, ',', '.') }}</em></span>
+                    </label>
+                    <label class="st-seg__item st-seg__item--out">
+                        <input type="radio" name="state" value="out" data-auto-submit
+                               @checked($filters['state'] === 'out')>
+                        <span><i class="bi bi-x-octagon"></i> Đã hết
+                            <em class="st-seg__count">{{ number_format($stats['out'], 0, ',', '.') }}</em></span>
+                    </label>
+                </div>
+
+                <div class="st-sort">
+                    <i class="bi bi-sort-down" aria-hidden="true"></i>
+                    <select name="sort" class="form-select" data-auto-submit data-default-value="name"
+                            aria-label="Sắp xếp danh sách">
+                        <option value="name" @selected($filters['sort'] === 'name')>Tên A → Z</option>
+                        <option value="stock_asc" @selected($filters['sort'] === 'stock_asc')>Tồn ít nhất</option>
+                        <option value="stock_desc" @selected($filters['sort'] === 'stock_desc')>Tồn nhiều nhất</option>
+                        <option value="value" @selected($filters['sort'] === 'value')>Giá trị cao nhất</option>
+                    </select>
+                </div>
+
+                <button class="btn btn-brand st-filter-submit" type="submit">
+                    <i class="bi bi-funnel me-1"></i> Lọc
+                </button>
             </div>
 
-            <select name="state" class="form-select" data-auto-submit aria-label="Tình trạng tồn">
-                <option value="">Mọi tình trạng</option>
-                <option value="low" @selected($filters['state'] === 'low')>Sắp hết</option>
-                <option value="out" @selected($filters['state'] === 'out')>Đã hết</option>
-            </select>
+            <div class="st-filter-meta">
+                <span class="st-result-count" aria-live="polite">
+                    <i class="bi bi-collection"></i>
+                    Tìm thấy <strong>{{ number_format($totalResults, 0, ',', '.') }}</strong> mục
+                </span>
 
-            <select name="sort" class="form-select" data-auto-submit aria-label="Sắp xếp">
-                <option value="name" @selected($filters['sort'] === 'name')>Tên A → Z</option>
-                <option value="stock_asc" @selected($filters['sort'] === 'stock_asc')>Tồn ít nhất</option>
-                <option value="stock_desc" @selected($filters['sort'] === 'stock_desc')>Tồn nhiều nhất</option>
-                <option value="value" @selected($filters['sort'] === 'value')>Giá trị cao nhất</option>
-            </select>
+                @if ($hasFilters)
+                    <span class="st-chips">
+                        <span class="st-chips__label">Đang lọc:</span>
 
-            <button class="btn btn-soft" type="submit"><i class="bi bi-funnel me-1"></i> Lọc</button>
+                        @if ($filters['q'] !== '')
+                            <a class="st-chip" href="{{ route('admin.stock.inventory', array_diff_key($activeParams, ['q' => true])) }}"
+                               title="Bỏ từ khóa">
+                                <i class="bi bi-search"></i> “{{ \Illuminate\Support\Str::limit($filters['q'], 28) }}”
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
 
-            @if ($hasFilters)
-                <a class="btn btn-ghost" href="{{ route('admin.stock.inventory') }}">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i> Đặt lại
-                </a>
-            @endif
+                        @if ($filters['state'] !== '')
+                            <a class="st-chip st-chip--{{ $filters['state'] }}"
+                               href="{{ route('admin.stock.inventory', array_diff_key($activeParams, ['state' => true])) }}"
+                               title="Bỏ lọc tình trạng">
+                                <i class="bi bi-{{ $filters['state'] === 'low' ? 'exclamation-triangle' : 'x-octagon' }}"></i>
+                                {{ $stateLabels[$filters['state']] ?? $filters['state'] }}
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
+
+                        @if ($filters['sort'] !== 'name')
+                            <a class="st-chip st-chip--muted"
+                               href="{{ route('admin.stock.inventory', array_diff_key($activeParams, ['sort' => true])) }}"
+                               title="Bỏ sắp xếp tùy chỉnh">
+                                <i class="bi bi-sort-down"></i>
+                                {{ $sortLabels[$filters['sort']] ?? $filters['sort'] }}
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
+
+                        <a class="st-reset-link" href="{{ route('admin.stock.inventory') }}">
+                            <i class="bi bi-arrow-counterclockwise"></i> Đặt lại
+                        </a>
+                    </span>
+                @endif
+            </div>
         </form>
     </section>
 
@@ -159,6 +239,11 @@
                 <div class="st-empty__icon"><i class="bi bi-box-seam"></i></div>
                 <h2>Không có nguyên liệu phù hợp</h2>
                 <p>Thử xóa bộ lọc hoặc thêm nguyên liệu trong module Kho nguyên liệu.</p>
+                @if ($hasFilters)
+                    <a class="btn btn-soft mt-3" href="{{ route('admin.stock.inventory') }}">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i> Xóa bộ lọc
+                    </a>
+                @endif
             </div>
         @else
             <div class="st-table-wrap">
@@ -262,6 +347,11 @@
                 <div class="st-empty__icon"><i class="bi bi-box2-heart"></i></div>
                 <h2>Không có sản phẩm direct phù hợp</h2>
                 <p>Sản phẩm bán trực tiếp (lon, chai, bánh…) sẽ xuất hiện ở đây sau khi khai báo trong Thực đơn.</p>
+                @if ($hasFilters)
+                    <a class="btn btn-soft mt-3" href="{{ route('admin.stock.inventory') }}">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i> Xóa bộ lọc
+                    </a>
+                @endif
             </div>
         @else
             <div class="st-table-wrap">
@@ -422,15 +512,9 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('assets/js/stock-filters.js') }}?v={{ filemtime(public_path('assets/js/stock-filters.js')) }}"></script>
 <script>
     (function () {
-        document.querySelectorAll('[data-auto-submit]').forEach(function (select) {
-            select.addEventListener('change', function () {
-                var form = select.closest('form');
-                if (form) form.submit();
-            });
-        });
-
         var adjustModal = document.getElementById('stAdjustModal');
         if (adjustModal) {
             adjustModal.addEventListener('show.bs.modal', function (event) {

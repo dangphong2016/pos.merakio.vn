@@ -9,6 +9,26 @@
 @section('content')
 @php
     $hasFilters = $filters['q'] !== '' || $filters['supplier'] > 0 || $filters['from'] !== '' || $filters['to'] !== '';
+    $totalResults = $receipts->total();
+
+    $activeParams = array_filter([
+        'q' => $filters['q'] !== '' ? $filters['q'] : null,
+        'supplier' => $filters['supplier'] > 0 ? $filters['supplier'] : null,
+        'from' => $filters['from'] !== '' ? $filters['from'] : null,
+        'to' => $filters['to'] !== '' ? $filters['to'] : null,
+    ], fn ($value) => $value !== null);
+
+    $supplierLabel = $filters['supplier'] > 0
+        ? ($suppliers->firstWhere('id', $filters['supplier'])?->name ?? '#'.$filters['supplier'])
+        : '';
+
+    $dateLabel = function (string $value): string {
+        try {
+            return $value !== '' ? \Illuminate\Support\Carbon::parse($value)->format('d/m/Y') : '';
+        } catch (\Throwable $e) {
+            return $value;
+        }
+    };
 @endphp
 
 <div class="pos-page st-page">
@@ -66,42 +86,103 @@
         </div>
     </div>
 
-    <section class="st-panel">
-        <form class="st-filters" method="GET" action="{{ route('admin.stock.receipts.index') }}">
-            <div class="st-search">
-                <i class="bi bi-search" aria-hidden="true"></i>
-                <input type="search" name="q" value="{{ $filters['q'] }}" class="form-control"
-                       placeholder="Tìm theo mã phiếu hoặc nhà cung cấp…" aria-label="Tìm phiếu nhập">
+    <section class="st-panel st-filter-panel">
+        <form class="st-filters" method="GET" action="{{ route('admin.stock.receipts.index') }}" data-stock-filter>
+            <div class="st-filter-row">
+                <div class="st-search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" name="q" value="{{ $filters['q'] }}" class="form-control"
+                           placeholder="Tìm theo mã phiếu hoặc nhà cung cấp…" aria-label="Tìm phiếu nhập"
+                           data-filter-search autocomplete="off">
+                    <button type="button" class="st-search__clear" data-filter-clear
+                            aria-label="Xóa từ khóa" @if ($filters['q'] === '') hidden @endif>
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+
+                <div class="st-filter-select">
+                    <select name="supplier" class="form-select" data-auto-submit aria-label="Nhà cung cấp">
+                        <option value="">Mọi nhà cung cấp</option>
+                        @foreach ($suppliers as $supplier)
+                            <option value="{{ $supplier->id }}" @selected($filters['supplier'] === $supplier->id)>{{ $supplier->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="st-date-range">
+                    <input type="date" name="from" value="{{ $filters['from'] }}" class="form-control"
+                           aria-label="Từ ngày" title="Từ ngày">
+                    <span class="st-date-range__sep" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
+                    <input type="date" name="to" value="{{ $filters['to'] }}" class="form-control"
+                           aria-label="Đến ngày" title="Đến ngày">
+                </div>
+
+                <button class="btn btn-brand st-filter-submit" type="submit">
+                    <i class="bi bi-funnel me-1"></i> Lọc
+                </button>
             </div>
 
-            <select name="supplier" class="form-select" data-auto-submit aria-label="Nhà cung cấp">
-                <option value="">Mọi nhà cung cấp</option>
-                @foreach ($suppliers as $supplier)
-                    <option value="{{ $supplier->id }}" @selected($filters['supplier'] === $supplier->id)>{{ $supplier->name }}</option>
-                @endforeach
-            </select>
+            <div class="st-filter-meta">
+                <span class="st-result-count" aria-live="polite">
+                    <i class="bi bi-receipt"></i>
+                    Tìm thấy <strong>{{ number_format($totalResults, 0, ',', '.') }}</strong> phiếu nhập
+                </span>
 
-            <input type="date" name="from" value="{{ $filters['from'] }}" class="form-control" aria-label="Từ ngày">
-            <input type="date" name="to" value="{{ $filters['to'] }}" class="form-control" aria-label="Đến ngày">
+                @if ($hasFilters)
+                    <span class="st-chips">
+                        <span class="st-chips__label">Đang lọc:</span>
 
-            <button class="btn btn-soft" type="submit"><i class="bi bi-funnel me-1"></i> Lọc</button>
+                        @if ($filters['q'] !== '')
+                            <a class="st-chip" href="{{ route('admin.stock.receipts.index', array_diff_key($activeParams, ['q' => true])) }}">
+                                <i class="bi bi-search"></i> “{{ \Illuminate\Support\Str::limit($filters['q'], 28) }}”
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
 
-            @if ($hasFilters)
-                <a class="btn btn-ghost" href="{{ route('admin.stock.receipts.index') }}">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i> Đặt lại
-                </a>
-            @endif
+                        @if ($supplierLabel !== '')
+                            <a class="st-chip st-chip--muted" href="{{ route('admin.stock.receipts.index', array_diff_key($activeParams, ['supplier' => true])) }}">
+                                <i class="bi bi-truck"></i> {{ \Illuminate\Support\Str::limit($supplierLabel, 30) }}
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
+
+                        @if ($filters['from'] !== '')
+                            <a class="st-chip st-chip--muted" href="{{ route('admin.stock.receipts.index', array_diff_key($activeParams, ['from' => true])) }}">
+                                <i class="bi bi-calendar-event"></i> Từ {{ $dateLabel($filters['from']) }}
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
+
+                        @if ($filters['to'] !== '')
+                            <a class="st-chip st-chip--muted" href="{{ route('admin.stock.receipts.index', array_diff_key($activeParams, ['to' => true])) }}">
+                                <i class="bi bi-calendar-check"></i> Đến {{ $dateLabel($filters['to']) }}
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
+
+                        <a class="st-reset-link" href="{{ route('admin.stock.receipts.index') }}">
+                            <i class="bi bi-arrow-counterclockwise"></i> Đặt lại
+                        </a>
+                    </span>
+                @endif
+            </div>
         </form>
     </section>
 
     @if ($receipts->isEmpty())
         <section class="st-panel st-empty">
             <div class="st-empty__icon"><i class="bi bi-box-arrow-in-down"></i></div>
-            <h2>Chưa có phiếu nhập nào</h2>
+            <h2>{{ $hasFilters ? 'Không có phiếu nhập phù hợp' : 'Chưa có phiếu nhập nào' }}</h2>
             <p>Lập phiếu nhập đầu tiên để bắt đầu theo dõi tồn kho nguyên liệu và sản phẩm direct.</p>
-            <a class="btn btn-brand" href="{{ route('admin.stock.receipts.create') }}">
-                <i class="bi bi-plus-lg me-1"></i> Lập phiếu nhập
-            </a>
+            @if ($hasFilters)
+                <a class="btn btn-soft" href="{{ route('admin.stock.receipts.index') }}">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Xóa bộ lọc
+                </a>
+            @else
+                <a class="btn btn-brand" href="{{ route('admin.stock.receipts.create') }}">
+                    <i class="bi bi-plus-lg me-1"></i> Lập phiếu nhập
+                </a>
+            @endif
         </section>
     @else
         <section class="st-panel">
@@ -151,14 +232,5 @@
 @endsection
 
 @push('scripts')
-<script>
-    (function () {
-        document.querySelectorAll('[data-auto-submit]').forEach(function (select) {
-            select.addEventListener('change', function () {
-                var form = select.closest('form');
-                if (form) form.submit();
-            });
-        });
-    })();
-</script>
+<script src="{{ asset('assets/js/stock-filters.js') }}?v={{ filemtime(public_path('assets/js/stock-filters.js')) }}"></script>
 @endpush

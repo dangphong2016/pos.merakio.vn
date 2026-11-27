@@ -11,6 +11,30 @@
     $hasFilters = $filters['q'] !== '' || $filters['item_type'] !== '' || $filters['source'] !== ''
         || $filters['direction'] !== '' || $filters['item_id'] > 0
         || $filters['from'] !== '' || $filters['to'] !== '';
+
+    $totalResults = $movements->total();
+
+    $activeParams = array_filter([
+        'q' => $filters['q'] !== '' ? $filters['q'] : null,
+        'item_type' => $filters['item_type'] !== '' ? $filters['item_type'] : null,
+        'source' => $filters['source'] !== '' ? $filters['source'] : null,
+        'direction' => $filters['direction'] !== '' ? $filters['direction'] : null,
+        'item_id' => $filters['item_id'] > 0 ? $filters['item_id'] : null,
+        'from' => $filters['from'] !== '' ? $filters['from'] : null,
+        'to' => $filters['to'] !== '' ? $filters['to'] : null,
+    ], fn ($value) => $value !== null);
+
+    $itemTypeLabels = ['ingredient' => 'Nguyên liệu', 'product' => 'Sản phẩm'];
+    $directionLabels = ['in' => 'Chỉ nhập', 'out' => 'Chỉ xuất'];
+    $sourceLabel = $sources[$filters['source']]['label'] ?? $filters['source'];
+
+    $dateLabel = function (string $value): string {
+        try {
+            return $value !== '' ? \Illuminate\Support\Carbon::parse($value)->format('d/m/Y') : '';
+        } catch (\Throwable $e) {
+            return $value;
+        }
+    };
 @endphp
 
 <div class="pos-page st-page">
@@ -69,45 +93,118 @@
         </div>
     </div>
 
-    <section class="st-panel">
-        <form class="st-filters" method="GET" action="{{ route('admin.stock.movements.index') }}">
+    <section class="st-panel st-filter-panel">
+        <form class="st-filters" method="GET" action="{{ route('admin.stock.movements.index') }}" data-stock-filter>
             <input type="hidden" name="item_id" value="{{ $filters['item_id'] ?: '' }}">
 
-            <div class="st-search">
-                <i class="bi bi-search" aria-hidden="true"></i>
-                <input type="search" name="q" value="{{ $filters['q'] }}" class="form-control"
-                       placeholder="Tìm theo tên/mã hàng, mã chứng từ…" aria-label="Tìm biến động">
+            <div class="st-filter-row">
+                <div class="st-search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" name="q" value="{{ $filters['q'] }}" class="form-control"
+                           placeholder="Tìm theo tên/mã hàng, mã chứng từ…" aria-label="Tìm biến động"
+                           data-filter-search autocomplete="off">
+                    <button type="button" class="st-search__clear" data-filter-clear
+                            aria-label="Xóa từ khóa" @if ($filters['q'] === '') hidden @endif>
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+
+                <div class="st-filter-select">
+                    <select name="item_type" class="form-select" data-auto-submit aria-label="Loại hàng">
+                        <option value="">Mọi loại hàng</option>
+                        <option value="ingredient" @selected($filters['item_type'] === 'ingredient')>Nguyên liệu</option>
+                        <option value="product" @selected($filters['item_type'] === 'product')>Sản phẩm</option>
+                    </select>
+                </div>
+
+                <div class="st-filter-select">
+                    <select name="source" class="form-select" data-auto-submit aria-label="Nguồn">
+                        <option value="">Mọi nguồn</option>
+                        @foreach ($sources as $key => $source)
+                            <option value="{{ $key }}" @selected($filters['source'] === $key)>{{ $source['label'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="st-filter-select">
+                    <select name="direction" class="form-select" data-auto-submit aria-label="Chiều">
+                        <option value="">Nhập &amp; xuất</option>
+                        <option value="in" @selected($filters['direction'] === 'in')>Chỉ nhập</option>
+                        <option value="out" @selected($filters['direction'] === 'out')>Chỉ xuất</option>
+                    </select>
+                </div>
+
+                <div class="st-date-range">
+                    <input type="date" name="from" value="{{ $filters['from'] }}" class="form-control"
+                           aria-label="Từ ngày" title="Từ ngày">
+                    <span class="st-date-range__sep" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
+                    <input type="date" name="to" value="{{ $filters['to'] }}" class="form-control"
+                           aria-label="Đến ngày" title="Đến ngày">
+                </div>
+
+                <button class="btn btn-brand st-filter-submit" type="submit">
+                    <i class="bi bi-funnel me-1"></i> Lọc
+                </button>
             </div>
 
-            <select name="item_type" class="form-select" data-auto-submit aria-label="Loại hàng">
-                <option value="">Mọi loại hàng</option>
-                <option value="ingredient" @selected($filters['item_type'] === 'ingredient')>Nguyên liệu</option>
-                <option value="product" @selected($filters['item_type'] === 'product')>Sản phẩm</option>
-            </select>
+            <div class="st-filter-meta">
+                <span class="st-result-count" aria-live="polite">
+                    <i class="bi bi-journal-text"></i>
+                    Tìm thấy <strong>{{ number_format($totalResults, 0, ',', '.') }}</strong> biến động
+                </span>
 
-            <select name="source" class="form-select" data-auto-submit aria-label="Nguồn">
-                <option value="">Mọi nguồn</option>
-                @foreach ($sources as $key => $source)
-                    <option value="{{ $key }}" @selected($filters['source'] === $key)>{{ $source['label'] }}</option>
-                @endforeach
-            </select>
+                @if ($hasFilters)
+                    <span class="st-chips">
+                        <span class="st-chips__label">Đang lọc:</span>
 
-            <select name="direction" class="form-select" data-auto-submit aria-label="Chiều">
-                <option value="">Nhập & xuất</option>
-                <option value="in" @selected($filters['direction'] === 'in')>Chỉ nhập</option>
-                <option value="out" @selected($filters['direction'] === 'out')>Chỉ xuất</option>
-            </select>
+                        @if ($filters['q'] !== '')
+                            <a class="st-chip" href="{{ route('admin.stock.movements.index', array_diff_key($activeParams, ['q' => true])) }}">
+                                <i class="bi bi-search"></i> “{{ \Illuminate\Support\Str::limit($filters['q'], 28) }}”
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
 
-            <input type="date" name="from" value="{{ $filters['from'] }}" class="form-control" aria-label="Từ ngày">
-            <input type="date" name="to" value="{{ $filters['to'] }}" class="form-control" aria-label="Đến ngày">
+                        @if ($filters['item_type'] !== '')
+                            <a class="st-chip st-chip--muted" href="{{ route('admin.stock.movements.index', array_diff_key($activeParams, ['item_type' => true])) }}">
+                                <i class="bi bi-box"></i> {{ $itemTypeLabels[$filters['item_type']] ?? $filters['item_type'] }}
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
 
-            <button class="btn btn-soft" type="submit"><i class="bi bi-funnel me-1"></i> Lọc</button>
+                        @if ($filters['source'] !== '')
+                            <a class="st-chip st-chip--muted" href="{{ route('admin.stock.movements.index', array_diff_key($activeParams, ['source' => true])) }}">
+                                <i class="bi bi-diagram-3"></i> {{ \Illuminate\Support\Str::limit($sourceLabel, 30) }}
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
 
-            @if ($hasFilters)
-                <a class="btn btn-ghost" href="{{ route('admin.stock.movements.index') }}">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i> Đặt lại
-                </a>
-            @endif
+                        @if ($filters['direction'] !== '')
+                            <a class="st-chip st-chip--muted" href="{{ route('admin.stock.movements.index', array_diff_key($activeParams, ['direction' => true])) }}">
+                                <i class="bi bi-arrow-left-right"></i> {{ $directionLabels[$filters['direction']] ?? $filters['direction'] }}
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
+
+                        @if ($filters['from'] !== '')
+                            <a class="st-chip st-chip--muted" href="{{ route('admin.stock.movements.index', array_diff_key($activeParams, ['from' => true])) }}">
+                                <i class="bi bi-calendar-event"></i> Từ {{ $dateLabel($filters['from']) }}
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
+
+                        @if ($filters['to'] !== '')
+                            <a class="st-chip st-chip--muted" href="{{ route('admin.stock.movements.index', array_diff_key($activeParams, ['to' => true])) }}">
+                                <i class="bi bi-calendar-check"></i> Đến {{ $dateLabel($filters['to']) }}
+                                <span class="st-chip__x"><i class="bi bi-x"></i></span>
+                            </a>
+                        @endif
+
+                        <a class="st-reset-link" href="{{ route('admin.stock.movements.index') }}">
+                            <i class="bi bi-arrow-counterclockwise"></i> Đặt lại
+                        </a>
+                    </span>
+                @endif
+            </div>
         </form>
     </section>
 
@@ -116,6 +213,11 @@
             <div class="st-empty__icon"><i class="bi bi-journal-text"></i></div>
             <h2>Chưa có biến động phù hợp</h2>
             <p>Nhập kho hoặc bán hàng sẽ tạo bút toán đầu tiên tại đây.</p>
+            @if ($hasFilters)
+                <a class="btn btn-soft mt-3" href="{{ route('admin.stock.movements.index') }}">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Xóa bộ lọc
+                </a>
+            @endif
         </section>
     @else
         <section class="st-panel">
@@ -189,14 +291,5 @@
 @endsection
 
 @push('scripts')
-<script>
-    (function () {
-        document.querySelectorAll('[data-auto-submit]').forEach(function (select) {
-            select.addEventListener('change', function () {
-                var form = select.closest('form');
-                if (form) form.submit();
-            });
-        });
-    })();
-</script>
+<script src="{{ asset('assets/js/stock-filters.js') }}?v={{ filemtime(public_path('assets/js/stock-filters.js')) }}"></script>
 @endpush
