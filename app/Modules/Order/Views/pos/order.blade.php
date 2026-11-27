@@ -297,8 +297,6 @@
                         <span x-show="!busy">Thêm vào đơn</span>
                         <span x-show="busy"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Đang thêm...</span>
                     </button>
-                        <i class="bi bi-plus-lg me-1"></i> Thêm vào đơn
-                    </button>
                 </div>
             </div>
         </div>
