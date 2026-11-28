@@ -551,6 +551,7 @@
             customerSearching: false,
             payMethod: 'cash',
             paidAmount: 0,
+            paidText: '',
             paidResult: null,
             discountInput: 0,
             discountReason: '',
@@ -597,7 +598,7 @@
             _shortcutsBound: false,
 
             init() {
-                this.paidAmount = Number(this.order.total) || 0;
+                this.setPaidAmount(this.order.total);
 
                 if (new URLSearchParams(location.search).get('transfer') === '1' && this.order.table) {
                     this.openTransfer();
@@ -1633,6 +1634,51 @@
             money,
             initials,
 
+            /** Chuỗi số tiền đã nhóm hàng nghìn, không kèm ký hiệu tiền tệ. */
+            moneyInput(value) {
+                const n = Math.max(0, Math.round(Number(value) || 0));
+                return n ? new Intl.NumberFormat('vi-VN').format(n) : '';
+            },
+
+            setPaidAmount(amount) {
+                this.paidAmount = Math.max(0, Math.round(Number(amount) || 0));
+                this.paidText = this.moneyInput(this.paidAmount);
+            },
+
+            /**
+             * Ô "Tiền khách đưa": hiển thị dạng 1.500.000 nhưng giá trị dùng để
+             * thanh toán vẫn là số nguyên trong paidAmount.
+             */
+            onPaidInput(event) {
+                const el = event.target;
+                const raw = String(el.value || '');
+                const caret = el.selectionStart === null ? raw.length : el.selectionStart;
+                const digitsBefore = raw.slice(0, caret).replace(/\D/g, '').length;
+                const digits = raw.replace(/\D/g, '').slice(0, 12);
+
+                this.paidAmount = digits ? parseInt(digits, 10) : 0;
+                this.paidText = this.moneyInput(this.paidAmount);
+                el.value = this.paidText;
+
+                // Giữ con trỏ ngay sau chữ số vừa gõ thay vì nhảy về cuối ô.
+                let pos = 0;
+                let seen = 0;
+                while (pos < this.paidText.length && seen < digitsBefore) {
+                    if (/\d/.test(this.paidText[pos])) seen += 1;
+                    pos += 1;
+                }
+                // Alpine ghi lại x-bind:value ở microtask sau handler (đặt con trỏ
+                // về cuối ô), nên phải chờ render xong mới trả con trỏ về đúng chỗ.
+                const restoreCaret = () => {
+                    try { el.setSelectionRange(pos, pos); } catch (e) { /* ignore */ }
+                };
+                if (this.$nextTick) {
+                    this.$nextTick(restoreCaret);
+                } else {
+                    setTimeout(restoreCaret, 0);
+                }
+            },
+
             async chooseProduct(product) {
                 if (!product.variants || !product.variants.length) {
                     toast('Món này chưa có giá bán.', 'error');
@@ -2052,7 +2098,7 @@
                     toast('Bạn chưa mở ca làm việc. Mở ca trước khi thu tiền để doanh thu được tính đúng ca.', 'error');
                     return;
                 }
-                this.paidAmount = Number(this.order.total) || 0;
+                this.setPaidAmount(this.order.total);
                 this.payMethod = 'cash';
                 this.paidResult = null;
                 this.paymentOpen = true;

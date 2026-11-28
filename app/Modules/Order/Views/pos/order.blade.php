@@ -389,12 +389,13 @@
                     <template x-if="payMethod === 'cash'">
                         <div>
                             <label class="form-label">Tiền khách đưa</label>
-                            <input type="number" class="form-control text-end fw-bold" min="0" step="1000"
-                                   x-model.number="paidAmount" x-ref="paidInput"
-                                   @keydown.enter.prevent="submitPayment()" style="font-size:20px">
+                            <input type="text" class="form-control text-end fw-bold" inputmode="numeric"
+                                   autocomplete="off" maxlength="15"
+                                   x-bind:value="paidText" x-on:input="onPaidInput($event)" x-ref="paidInput"
+                                   @keydown.enter.prevent="submitPayment()" style="font-size:20px;padding-right:14px">
                             <div class="quick-cash">
                                 <template x-for="amount in quickAmounts" :key="amount">
-                                    <button type="button" @click="paidAmount = amount" x-text="money(amount)"></button>
+                                    <button type="button" @click="setPaidAmount(amount)" x-text="money(amount)"></button>
                                 </template>
                             </div>
                             <div class="change-line">
