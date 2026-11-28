@@ -1726,6 +1726,19 @@ a {
     letter-spacing: -1px;
 }
 
+.pay-qr {
+    display: block;
+    width: 220px;
+    max-width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: contain;
+    margin: 0 auto;
+    border-radius: 12px;
+    border: 1px solid var(--pos-line);
+    background: #fff;
+    padding: 8px;
+}
+
 /* -------------------------------------------------- Pagination (global) */
 
 .pos-pagination {

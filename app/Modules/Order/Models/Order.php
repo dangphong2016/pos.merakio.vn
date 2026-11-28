@@ -139,6 +139,7 @@ class Order extends Model
     protected $fillable = [
         'code', 'type', 'source', 'channel', 'channel_type', 'dining_table_id', 'status',
         'subtotal', 'discount_amount', 'promotion_discount', 'points_discount', 'total',
+        'vat_rate', 'vat_amount', 'vat_included',
         'promotion_id', 'promotion_code', 'promotion_name',
         'split_from_order_id', 'merged_into_order_id',
         'customer_id', 'customer_name', 'customer_phone', 'note',
@@ -207,6 +208,9 @@ class Order extends Model
             'discount_amount' => 'decimal:2',
             'promotion_discount' => 'decimal:2',
             'points_discount' => 'decimal:2',
+            'vat_rate' => 'decimal:2',
+            'vat_amount' => 'decimal:2',
+            'vat_included' => 'boolean',
             'total' => 'decimal:2',
             'refunded_amount' => 'decimal:2',
             'checked_out_at' => 'datetime',
@@ -412,7 +416,55 @@ class Order extends Model
         }
         $this->total = $subtotal - $discount - $promotion - $points;
 
+        $this->applyVat();
+
         return $this;
+    }
+
+    /**
+     * Áp VAT theo cấu hình Cài đặt → Thuế & phí cho tổng tiền hiện tại.
+     *
+     * - Giá đã bao gồm VAT: total giữ nguyên, chỉ tách vat_amount ra để hiển thị/in bill.
+     * - Giá chưa bao gồm VAT: cộng thêm vat_amount vào total.
+     */
+    protected function applyVat(): void
+    {
+        $enabled = (bool) config('pos.vat.enabled', false);
+        $rate = max(0.0, (float) config('pos.vat.rate', 0));
+        $included = (bool) config('pos.vat.included', true);
+        $net = max(0.0, (float) $this->total);
+
+        if (! $enabled || $rate <= 0 || $net <= 0) {
+            $this->vat_rate = 0;
+            $this->vat_amount = 0;
+            $this->vat_included = false;
+
+            return;
+        }
+
+        if ($included) {
+            // Tách thuế khỏi giá đã bao gồm: net = gốc + VAT.
+            $this->vat_amount = round($net - $net / (1 + $rate / 100));
+            $this->total = $net;
+        } else {
+            $this->vat_amount = round($net * $rate / 100);
+            $this->total = $net + (float) $this->vat_amount;
+        }
+
+        $this->vat_rate = $rate;
+        $this->vat_included = $included;
+    }
+
+    /** Nhãn thuế suất gọn: 8% hoặc 8,5%. */
+    public function getVatLabelAttribute(): ?string
+    {
+        if ((float) $this->vat_rate <= 0) {
+            return null;
+        }
+
+        $rate = rtrim(rtrim(number_format((float) $this->vat_rate, 2, ',', '.'), '0'), ',');
+
+        return 'VAT '.$rate.'%';
     }
 
     /**

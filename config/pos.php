@@ -32,4 +32,18 @@ return [
 
     // Cho phép nhân viên hủy đơn đã có món hay không (mặc định: không).
     'cancel_staff_allowed' => (bool) env('POS_CANCEL_STAFF_ALLOWED', false),
+
+    /*
+    |--------------------------------------------------------------------------
+    | VAT
+    |--------------------------------------------------------------------------
+    | Bật/tắt tại Cài đặt → Thuế & phí. Đây là mặc định khi chưa lưu cài đặt.
+    | "included" = giá món đã bao gồm VAT: không cộng thêm vào tổng tiền,
+    | chỉ tách phần thuế ra để hiển thị và in trên hoá đơn.
+    */
+    'vat' => [
+        'enabled' => (bool) env('POS_VAT_ENABLED', false),
+        'rate' => (float) env('POS_VAT_RATE', 8),
+        'included' => (bool) env('POS_PRICES_INCLUDE_VAT', true),
+    ],
 ];

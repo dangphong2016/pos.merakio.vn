@@ -250,6 +250,10 @@
                 <span x-text="'Dùng ' + order.points_redeemed + ' điểm' + (order.loyalty?.preview_earn ? ' · đơn này +' + order.loyalty.preview_earn + ' điểm' : '')"></span>
                 <button type="button" class="summary-promo__remove" @click="clearPoints()">Bỏ</button>
             </div>
+            <div class="summary-row" x-show="order.vat_rate > 0" x-cloak>
+                <span x-text="order.vat_label + (order.vat_included ? ' (đã bao gồm)' : '')"></span>
+                <strong x-text="order.vat_included ? order.vat_amount_text : ('+' + order.vat_amount_text)"></strong>
+            </div>
             <div class="summary-row summary-row--total">
                 <span>Khách phải trả</span>
                 <strong x-text="order.total_text"></strong>
@@ -406,8 +410,16 @@
                     </template>
 
                     <template x-if="payMethod === 'transfer'">
-                        <div class="text-center py-3">
-                            <i class="bi bi-qr-code" style="font-size:64px;color:var(--pos-brand)"></i>
+                        <div class="text-center py-2">
+                            @php($paymentQr = setting_image_url('payment_transfer_qr'))
+                            @if ($paymentQr)
+                                <img src="{{ $paymentQr }}" alt="Mã QR chuyển khoản" class="pay-qr">
+                            @else
+                                <i class="bi bi-qr-code" style="font-size:64px;color:var(--pos-brand)"></i>
+                                <div class="text-muted mt-2" style="font-size:13px">
+                                    Chưa cài ảnh QR — vào <strong>Cấu hình → Thanh toán</strong> để tải lên.
+                                </div>
+                            @endif
                             <div class="text-muted mt-2" style="font-size:14px">
                                 Quét mã QR tại quầy để nhận <strong x-text="order.total_text"></strong>
                             </div>

@@ -386,6 +386,12 @@
                 <span>-{{ vnd($order->points_discount) }}</span>
             </div>
         @endif
+        @if ($order->vat_label)
+            <div class="r-row">
+                <span>{{ $order->vat_label }}@if ($order->vat_included) (đã bao gồm)@endif</span>
+                <span>{{ $order->vat_included ? vnd($order->vat_amount) : '+'.vnd($order->vat_amount) }}</span>
+            </div>
+        @endif
         <div class="r-row r-total"><span>TỔNG CỘNG</span><span>{{ vnd($order->total) }}</span></div>
 
         @if ($prebill)

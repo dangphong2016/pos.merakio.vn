@@ -183,6 +183,10 @@ class PosController extends Controller
                 ->withErrors(['order' => "Đơn {$order->code} đã kết thúc, không thể chỉnh sửa."]);
         }
 
+        // Đồng bộ tổng tiền (VAT, giảm giá) theo cấu hình hiện tại khi mở đơn;
+        // chỉ tính lại trong bộ nhớ, dữ liệu được lưu ở lần thao tác kế tiếp.
+        $order->recalculate();
+
         $categories = ProductCategory::query()
             ->where('is_active', true)
             ->orderBy('sort_order')

@@ -219,6 +219,11 @@ final class SettingSchema
                         'hint' => 'Danh sách mệnh giá cách nhau dấu phẩy; hiện thành nút bấm nhanh ở màn hình thanh toán.',
                     ],
                     [
+                        'key' => 'payment_transfer_qr', 'label' => 'Ảnh QR chuyển khoản', 'type' => self::TYPE_IMAGE,
+                        'col' => 'col-md-6',
+                        'hint' => 'Khuyến cáo ảnh vuông 600 × 600 px (tối thiểu 400 × 400, tối đa 1024 × 1024), nền trắng, PNG/JPG/WEBP ≤ 4MB. Ảnh hiện trong hộp thoại Thanh toán khi chọn “Chuyển khoản”.',
+                    ],
+                    [
                         'key' => 'pos_sound_enabled', 'label' => 'Bật âm thanh thông báo', 'type' => self::TYPE_TOGGLE,
                         'default' => '1', 'col' => 'col-sm-6 col-lg-4',
                     ],
@@ -237,15 +242,15 @@ final class SettingSchema
                 'fields' => [
                     [
                         'key' => 'vat_enabled', 'label' => 'Áp dụng VAT', 'type' => self::TYPE_TOGGLE,
-                        'default' => '0', 'col' => 'col-md-4',
+                        'default' => '0', 'col' => 'col-md-4', 'config' => 'pos.vat.enabled',
                     ],
                     [
                         'key' => 'vat_rate', 'label' => 'Thuế suất VAT', 'type' => self::TYPE_PERCENT,
-                        'default' => '8', 'min' => 0, 'max' => 100, 'col' => 'col-md-4',
+                        'default' => '8', 'min' => 0, 'max' => 100, 'col' => 'col-md-4', 'config' => 'pos.vat.rate',
                     ],
                     [
                         'key' => 'prices_include_vat', 'label' => 'Giá món đã bao gồm VAT',
-                        'type' => self::TYPE_TOGGLE, 'default' => '1', 'col' => 'col-md-4',
+                        'type' => self::TYPE_TOGGLE, 'default' => '1', 'col' => 'col-md-4', 'config' => 'pos.vat.included',
                     ],
                     [
                         'key' => 'service_charge_enabled', 'label' => 'Áp dụng phí phục vụ',
@@ -447,8 +452,8 @@ final class SettingSchema
                 ],
                 'payment' => [
                     'title' => 'Thanh toán',
-                    'desc' => 'Quy tắc thu tiền và các mệnh giá bấm nhanh.',
-                    'keys' => ['require_customer_phone', 'pos_cash_denominations'],
+                    'desc' => 'Quy tắc thu tiền, mệnh giá bấm nhanh và ảnh QR chuyển khoản.',
+                    'keys' => ['require_customer_phone', 'pos_cash_denominations', 'payment_transfer_qr'],
                 ],
             ],
             'tax' => [
