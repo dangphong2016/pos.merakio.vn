@@ -4083,3 +4083,192 @@ html[data-pos-ui="dark"] .loyalty-result:hover { background: #243149; }
 html[data-pos-ui="dark"] .loyalty-card,
 html[data-pos-ui="dark"] .loyalty-payinfo { background: #2a2416; border-color: #4a3c1e; color: #f0d9ae; }
 html[data-pos-ui="dark"] .loyalty-card__points { color: #f0d9ae; }
+
+/* ============================================================ Focus mode */
+/* Chế độ tập trung: ẩn topbar / tiêu đề / KPI / banner, chỉ giữ .pos-layout  */
+
+html[data-pos-focus="1"],
+html[data-pos-focus="1"] body {
+    overflow: hidden;
+}
+
+html[data-pos-focus="1"] .pos-topbar,
+html[data-pos-focus="1"] .pos-page__head,
+html[data-pos-focus="1"] .stat-strip,
+html[data-pos-focus="1"] .pos-shift-banner,
+html[data-pos-focus="1"] .pos-page > .alert {
+    display: none !important;
+}
+
+html[data-pos-focus="1"] .pos-page {
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.pos-focus-bar {
+    display: none;
+}
+
+html[data-pos-focus="1"] .pos-focus-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 0 0 auto;
+    min-height: 46px;
+    padding: 6px 14px;
+    background: var(--pos-dark);
+    color: #fff;
+    font-size: 13.5px;
+    line-height: 1.2;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+html[data-pos-focus="1"] .pos-focus-bar::-webkit-scrollbar { display: none; }
+
+.pos-focus-bar__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .09);
+    color: #fff;
+    text-decoration: none;
+    border: 1px solid transparent;
+}
+
+.pos-focus-bar__item i { font-size: 12px; }
+
+.pos-focus-bar__short { display: none; }
+
+.pos-focus-bar__item--brand {
+    background: rgba(255, 255, 255, .14);
+    font-weight: 700;
+}
+
+.pos-focus-bar__item--ok {
+    background: rgba(34, 197, 94, .18);
+    border-color: rgba(34, 197, 94, .45);
+    color: #b9f6ca;
+}
+
+.pos-focus-bar__item--ok i { color: #4ade80; font-size: 7px; }
+
+.pos-focus-bar__item--warn {
+    background: rgba(245, 158, 11, .18);
+    border-color: rgba(245, 158, 11, .5);
+    color: #fde7bb;
+}
+
+.pos-focus-bar__item--warn:hover {
+    background: rgba(245, 158, 11, .3);
+    color: #fff;
+}
+
+.pos-focus-bar__spacer {
+    flex: 1 1 auto;
+}
+
+.pos-focus-bar__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    padding: 6px 12px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, .45);
+    background: rgba(255, 255, 255, .12);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background .15s ease, border-color .15s ease;
+}
+
+.pos-focus-bar__btn:hover {
+    background: rgba(255, 255, 255, .24);
+    border-color: #fff;
+}
+
+html[data-pos-focus="1"] .pos-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+    align-items: stretch;
+    gap: 0;
+}
+
+html[data-pos-focus="1"] .pos-layout > section {
+    min-width: 0;
+    height: 100%;
+    overflow-y: auto;
+    padding: 16px 16px 24px;
+}
+
+html[data-pos-focus="1"] .pos-layout > .side-panel {
+    position: static;
+    height: 100%;
+    overflow-y: auto;
+    padding: 16px 16px 24px;
+    border-left: 1px solid var(--pos-line);
+}
+
+@media (max-width: 1200px) {
+    html[data-pos-focus="1"] .pos-layout {
+        display: block;
+        height: 100%;
+        overflow-y: auto;
+    }
+
+    html[data-pos-focus="1"] .pos-layout > section,
+    html[data-pos-focus="1"] .pos-layout > .side-panel {
+        height: auto;
+        overflow: visible;
+    }
+
+    html[data-pos-focus="1"] .pos-layout > .side-panel {
+        border-left: 0;
+        padding-top: 0;
+    }
+}
+
+/* Máy nhỏ: thu gọn nhãn để nút Thoát luôn nằm trong tầm nhìn */
+@media (max-width: 760px) {
+    html[data-pos-focus="1"] .pos-focus-bar {
+        gap: 8px;
+        padding: 6px 10px;
+        font-size: 13px;
+    }
+
+    html[data-pos-focus="1"] .pos-focus-bar__item {
+        padding: 4px 9px;
+    }
+
+    .pos-focus-bar__long { display: none; }
+    .pos-focus-bar__short { display: inline; }
+
+    html[data-pos-focus="1"] .pos-focus-bar__item--brand {
+        display: none;
+    }
+}
+
+@media (max-width: 430px) {
+    html[data-pos-focus="1"] .pos-focus-bar__clock {
+        display: none;
+    }
+}
+
+html[data-pos-ui="dark"] .pos-focus-bar {
+    background: #11161f;
+    border-bottom: 1px solid #223047;
+}
+
+html[data-pos-ui="contrast"] .pos-focus-bar {
+    background: #000;
+    border-bottom: 1px solid #fff;
+}

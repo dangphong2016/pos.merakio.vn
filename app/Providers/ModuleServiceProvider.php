@@ -33,5 +33,13 @@ class ModuleServiceProvider extends ServiceProvider
                 Route::middleware('web')->group($routesPath);
             }
         }
+
+        // Cấu hình do admin lưu trong /admin/settings ghi đè config('pos.*'),
+        // config('loyalty.*')… để code cũ nhận giá trị mới mà không cần sửa.
+        try {
+            \App\Modules\Setting\Support\Settings::applyToConfig();
+        } catch (\Throwable $e) {
+            // Lần cài đầu / chưa migrate: bỏ qua, dùng giá trị mặc định.
+        }
     }
 }

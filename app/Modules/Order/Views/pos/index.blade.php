@@ -114,6 +114,51 @@
         </div>
     </div>
 
+    {{-- Chế độ tập trung: thanh mảnh giữ cảnh báo ca / tồn kho / giờ và nút thoát --}}
+    <div class="pos-focus-bar" aria-label="Thanh trạng thái chế độ tập trung">
+        <span class="pos-focus-bar__item pos-focus-bar__item--brand">
+            <i class="bi bi-cup-hot-fill" aria-hidden="true"></i>
+            <span>Sơ đồ bàn</span>
+        </span>
+
+        @if ($activeShift)
+            <span class="pos-focus-bar__item pos-focus-bar__item--ok">
+                <i class="bi bi-circle-fill" aria-hidden="true"></i>
+                <span class="pos-focus-bar__long">Ca {{ $activeShift->code }} đang mở</span>
+                <span class="pos-focus-bar__short">Ca mở</span>
+            </span>
+        @else
+            <a class="pos-focus-bar__item pos-focus-bar__item--warn" href="{{ route('shift.open') }}">
+                <i class="bi bi-unlock" aria-hidden="true"></i>
+                <span class="pos-focus-bar__long">Chưa mở ca — mở ngay</span>
+                <span class="pos-focus-bar__short">Chưa mở ca</span>
+            </a>
+        @endif
+
+        @if ($stockProblems > 0)
+            <a class="pos-focus-bar__item pos-focus-bar__item--warn" href="{{ route('stock.overview') }}">
+                <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                <span class="pos-focus-bar__long">{{ $stockProblems }} mặt hàng sắp hết / đã hết</span>
+                <span class="pos-focus-bar__short">{{ $stockProblems }} SP sắp hết</span>
+            </a>
+        @endif
+
+        <span class="pos-focus-bar__spacer"></span>
+
+        <span class="pos-focus-bar__item pos-focus-bar__clock" title="Giờ trên máy">
+            <i class="bi bi-clock" aria-hidden="true"></i>
+            <span data-focus-clock>{{ now()->format('H:i') }}</span>
+        </span>
+
+        <button type="button" class="pos-focus-bar__btn"
+                onclick="window.posExitFocus ? window.posExitFocus() : null"
+                title="Thoát chế độ tập trung (Esc hoặc F11)">
+            <i class="bi bi-fullscreen-exit" aria-hidden="true"></i>
+            <span class="pos-focus-bar__long">Thoát (Esc)</span>
+            <span class="pos-focus-bar__short">Thoát</span>
+        </button>
+    </div>
+
     <div class="pos-layout">
         <section>
             <div class="pos-tabs">

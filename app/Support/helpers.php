@@ -32,6 +32,36 @@ if (! function_exists('vnd_short')) {
     }
 }
 
+if (! function_exists('setting')) {
+    /**
+     * Giá trị cấu hình POS (bảng settings, mặc định trong SettingSchema).
+     *
+     * @template TDefault
+     *
+     * @param  TDefault  $default
+     * @return string|TDefault|null
+     */
+    function setting(string $key, mixed $default = null): mixed
+    {
+        return \App\Modules\Setting\Support\Settings::get($key, $default);
+    }
+}
+
+if (! function_exists('setting_bool')) {
+    function setting_bool(string $key, bool $default = false): bool
+    {
+        return \App\Modules\Setting\Support\Settings::bool($key, $default);
+    }
+}
+
+if (! function_exists('setting_image_url')) {
+    /** URL công khai của ảnh cấu hình (logo…), null nếu chưa đặt. */
+    function setting_image_url(string $key): ?string
+    {
+        return \App\Modules\Setting\Support\Settings::imageUrl($key);
+    }
+}
+
 if (! function_exists('csv_cell')) {
     /**
      * Neutralise CSV formula injection: any cell starting with = + - @ (or a

@@ -1,0 +1,86 @@
+# Cấu hình hệ thống
+
+Màn hình quản trị tập trung các thông tin cần có của POS: thông tin cửa hàng, hoá đơn,
+quy tắc bán hàng, thuế/phí, tích điểm, kho và vận hành.
+
+- URL: `/admin/settings` (chỉ `role=admin`; quản lý/nhân viên nhận 403, tài khoản bếp bị đẩy về KDS).
+- Menu: **Quản trị → Cấu hình hệ thống** (`resources/views/layouts/partials/nav-menu.blade.php`).
+
+## Cách hoạt động
+
+1. **Schema trong code** — `app/Modules/Setting/Support/SettingSchema.php` khai báo từng nhóm
+   (`store`, `receipt`, `sales`, `tax`, `loyalty`, `stock`, `system`) và từng trường: khoá, nhãn,
+   kiểu, mặc định, gợi ý, cột hiển thị.
+2. **Chỉ lưu phần ghi đè** — bảng `settings` (`key` unique, `value`, `group_key`, `type`, `updated_by`).
+   Giá trị trùng mặc định không được lưu, nên bộ đếm "tuỳ chỉnh" phản ánh đúng phần đã đổi.
+3. **Đọc qua `Settings`** — `app/Modules/Setting/Support/Settings.php` cache toàn bộ map
+   (`pos.settings.values`) và trộn mặc định khi cần.
+4. **Ghi đè config khi boot** — `ModuleServiceProvider::boot()` gọi `Settings::applyToConfig()`.
+   Trường nào có khoá `config` trong schema sẽ được `config()->set()`, nhờ vậy code cũ dùng
+   `config('pos.*')`, `config('loyalty.*')`, `config('backup.*')` nhận giá trị mới mà không phải sửa.
+5. **Lưu ý cache** — sau khi lưu, `Settings::flush()` xoá cache; không cần `artisan cache:clear`.
+   Nếu chạy `config:cache` trên server thì giá trị runtime vẫn được áp sau khi boot bình thường.
+
+## Trường đang nối với config (áp dụng ngay)
+
+| Nhóm | Trường | Config |
+| --- | --- | --- |
+| Cửa hàng | Tên, SĐT, địa chỉ | `pos.store_name`, `pos.store_phone`, `pos.store_address` |
+| Hoá đơn | Khổ giấy, lời cảm ơn | `pos.receipt_width_mm`, `pos.receipt_footer` |
+| Bán hàng | Hạn mức giảm giá, cho huỷ đơn | `pos.discount_staff_limit_amount`, `pos.discount_staff_limit_percent`, `pos.cancel_staff_allowed` |
+| Tích điểm | Tiền/điểm, giá trị điểm, min–max đổi, hạn điểm | `loyalty.earn.amount_per_point`, `loyalty.redeem.*`, `loyalty.expiry.*` |
+| Vận hành | Bật sao lưu, số ngày giữ | `backup.enabled`, `backup.keep_days`, `backup.export.keep_days` |
+
+Các trường còn lại (VAT, phí phục vụ, cảnh báo tồn kho, in ấn, màn hình bán hàng…) đã được lưu và
+đọc được qua helper, sẵn sàng nối vào nghiệp vụ khi cần.
+
+## Dùng trong code
+
+```php
+setting('store_name');                    // chuỗi hoặc null
+setting('receipt_copies', '1');           // có mặc định dự phòng
+setting_bool('loyalty_enabled');          // bool
+setting_image_url('store_logo');          // URL logo đã tải lên (hoặc null)
+
+\App\Modules\Setting\Support\Settings::valueOf('vat_rate');   // DB hoặc mặc định schema
+\App\Modules\Setting\Support\Settings::int('pos_items_per_page', 24);
+```
+
+## Thêm một cấu hình mới
+
+1. Mở `SettingSchema::groups()`, thêm phần tử vào `fields` của nhóm phù hợp:
+   `key`, `label`, `type`, `default`, `hint`, `col` (Bootstrap), tuỳ chọn `config` nếu muốn ghi đè config.
+2. Nếu là `image`, đặt `key` dạng `*_logo`… (controller tự lưu vào `public/uploads/branding`).
+3. Không cần migration, không cần sửa controller/view. Chạy `php artisan view:cache` nếu đang cache view.
+
+Kiểu hỗ trợ: `text`, `textarea`, `email`, `tel`, `url`, `number`, `money`, `percent`, `time`,
+`select`, `toggle`, `image`.
+
+## Kiểm thử
+
+```powershell
+$env:DB_CONNECTION='mysql'; $env:DB_DATABASE='admin_sieuthitrasua'; $env:DB_USERNAME='root'; $env:DB_PASSWORD='123456'
+& "D:\Software\PHP\php-8.4.28-nts-Win32-vs17-x64\php.exe" artisan test --filter=SystemSettingsTest
+```
+
+Test phủ: mở trang, phân quyền (admin/manager/staff/kitchen), lưu nhóm cửa hàng → config,
+chuẩn hoá `25.000` / `7,5`, chặn % sai, khôi phục mặc định, upload logo (dùng transaction rollback).
+
+## Tệp chính
+
+| Tệp | Vai trò |
+| --- | --- |
+| `app/Modules/Setting/Support/SettingSchema.php` | Danh mục nhóm/trường + rule validate |
+| `app/Modules/Setting/Support/Settings.php` | Đọc/ghi, cache, ghi đè config |
+| `app/Modules/Setting/Controllers/SettingController.php` | Trang cấu hình, lưu, khôi phục |
+| `app/Modules/Setting/Requests/SettingsRequest.php` | Chuẩn hoá input + validate theo schema |
+| `app/Modules/Setting/Views/index.blade.php`, `_field.blade.php` | Giao diện tab nhóm và từng kiểu trường |
+| `public/assets/css/setting.css` | Style trang cấu hình (desktop + mobile) |
+| `database/migrations/2026_11_28_150001_create_settings_table.php` | Bảng `settings` |
+
+## Ghi chú
+
+- Ảnh logo lưu tại `public/uploads/branding/…`; URL công khai lấy từ `config('uploads.base_url')`
+  (giống ảnh sản phẩm).
+- Mọi thay đổi được ghi vào nhật ký hoạt động với action `settings.update` / `settings.reset`.
+- Trang tự ẩn nút "Khôi phục mặc định" khi nhóm chưa có tuỳ chỉnh nào (bộ đếm = 0).

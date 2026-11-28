@@ -272,6 +272,14 @@
                     ],
                 ],
                 [
+                    'label' => 'Cấu hình hệ thống',
+                    'icon' => 'bi-gear',
+                    'route' => 'admin.settings.index',
+                    'can' => 'admin',
+                    'desc' => 'Cửa hàng, hoá đơn, bán hàng, thuế, kho',
+                    'match' => 'admin.settings.*',
+                ],
+                [
                     'label' => 'Khuyến mãi',
                     'icon' => 'bi-ticket-perforated',
                     'can' => 'admin',

@@ -78,10 +78,17 @@
     </div>
 
     <header class="pos-topbar">
+        @php($brandLogo = setting_image_url('store_logo'))
         <a href="{{ route(auth()->user()?->isKitchen() ? 'order.kitchen.index' : 'order.pos') }}" class="pos-brand">
-            <span class="pos-brand__mark"><i class="bi bi-cup-hot-fill"></i></span>
+            <span class="pos-brand__mark">
+                @if ($brandLogo)
+                    <img src="{{ $brandLogo }}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:inherit">
+                @else
+                    <i class="bi bi-cup-hot-fill"></i>
+                @endif
+            </span>
             <span>
-                <span class="pos-brand__name d-block">Siêu Thị Trà Sữa</span>
+                <span class="pos-brand__name d-block">{{ config('pos.store_name', 'Siêu Thị Trà Sữa') }}</span>
                 <span class="pos-brand__sub">POS bán hàng</span>
             </span>
         </a>
@@ -244,8 +251,12 @@
             const days = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
             function tick() {
                 const d = new Date();
-                time.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
-                date.textContent = days[d.getDay()] + ', ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear();
+                const hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+                const full = days[d.getDay()] + ', ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear();
+                time.textContent = hm;
+                date.textContent = full;
+                document.querySelectorAll('[data-focus-clock]').forEach(function (el) { el.textContent = hm; });
+                document.querySelectorAll('[data-focus-date]').forEach(function (el) { el.textContent = full; });
             }
             tick();
             setInterval(tick, 15000);
@@ -261,41 +272,113 @@
             const request = root.requestFullscreen || root.webkitRequestFullscreen || root.msRequestFullscreen;
             const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
             const active = () => document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+            const KEY = 'pos-focus';
+
+            // "Chế độ tập trung" chỉ áp dụng cho trang có .pos-layout (sơ đồ bàn).
+            const canFocus = () => !!document.querySelector('.pos-layout');
+            const isFocus = () => root.getAttribute('data-pos-focus') === '1';
+
+            function setFocus(on, persist) {
+                if (on && !canFocus()) return;
+                root.setAttribute('data-pos-focus', on ? '1' : '0');
+                if (persist !== false) {
+                    try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {}
+                }
+                document.dispatchEvent(new CustomEvent('pos:focuschange', { detail: { on: on } }));
+                sync();
+            }
 
             function sync() {
-                const on = !!active();
+                const on = !!active() || isFocus();
                 btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-                btn.title = on ? 'Thoát toàn màn hình' : 'Bật toàn màn hình';
+                btn.title = on ? 'Thoát chế độ tập trung' : 'Bật toàn màn hình';
                 btn.setAttribute('aria-label', btn.title);
                 icon.className = 'bi ' + (on ? 'bi-fullscreen-exit' : 'bi-arrows-fullscreen');
             }
 
-            btn.addEventListener('click', function () {
-                if (!request) {
-                    alert('Trình duyệt chưa hỗ trợ toàn màn hình. Vui lòng nhấn F11.');
-                    return;
+            function leaveFocus() {
+                if (active() && exit) {
+                    try { exit.call(document); } catch (e) {}
                 }
+                // Đang ở toàn màn hình kiểu F11: đừng tự bật lại focus khi vẫn còn toàn màn hình.
+                f11Suppressed = looksLikeF11();
+                focusFromF11 = false;
+                setFocus(false);
+            }
 
-                if (active()) {
-                    if (exit) exit.call(document);
-                    return;
-                }
-
+            function enterFocus() {
+                focusFromF11 = false;
+                setFocus(true);
+                if (!request) return; // Trình duyệt/iPad không hỗ trợ: vẫn dùng chế độ tập trung.
                 try {
                     const result = request.call(root);
                     if (result && typeof result.catch === 'function') {
-                        result.catch(function () {
-                            alert('Không thể bật toàn màn hình. Vui lòng nhấn F11.');
-                        });
+                        result.catch(function () { /* bỏ qua: vẫn ở chế độ tập trung */ });
                     }
-                } catch (e) {
-                    alert('Không thể bật toàn màn hình. Vui lòng nhấn F11.');
+                } catch (e) { /* bỏ qua */ }
+            }
+
+            btn.addEventListener('click', function () {
+                if (isFocus() || active()) {
+                    leaveFocus();
+                    return;
                 }
+                enterFocus();
             });
 
+            // Thoát toàn màn hình (Esc / nút của trình duyệt) => thoát luôn chế độ tập trung.
             ['fullscreenchange', 'webkitfullscreenchange', 'MSFullscreenChange'].forEach(function (evt) {
-                document.addEventListener(evt, sync);
+                document.addEventListener(evt, function () {
+                    if (!active() && isFocus()) setFocus(false);
+                    else sync();
+                });
             });
+
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && isFocus() && !active()) setFocus(false);
+            });
+
+            window.posEnterFocus = enterFocus;
+            window.posExitFocus = leaveFocus;
+
+            // ---- F11 / toàn màn hình của trình duyệt ---------------------------------
+            // F11 không bắn fullscreenchange nên phải nhận biết qua kích thước viewport.
+            let f11Suppressed = false;
+            let focusFromF11 = false;
+            let f11Timer = null;
+
+            function looksLikeF11() {
+                if (active()) return false;
+                return window.innerWidth >= screen.width - 2 && window.innerHeight >= screen.height - 2;
+            }
+
+            function syncF11() {
+                if (!canFocus()) return;
+                if (looksLikeF11()) {
+                    if (!isFocus() && !f11Suppressed) {
+                        setFocus(true, false); // chỉ áp dụng cho phiên này, không ghi nhớ
+                        focusFromF11 = true;
+                    }
+                } else {
+                    f11Suppressed = false;
+                    if (focusFromF11 && isFocus() && !active()) {
+                        focusFromF11 = false;
+                        setFocus(false, false);
+                    }
+                }
+            }
+
+            window.addEventListener('resize', function () {
+                clearTimeout(f11Timer);
+                f11Timer = setTimeout(syncF11, 220);
+            });
+
+            setTimeout(syncF11, 0);
+
+            // Nhớ trạng thái trên máy quầy (máy POS cố định).
+            try {
+                if (localStorage.getItem(KEY) === '1' && canFocus()) setFocus(true);
+            } catch (e) {}
 
             sync();
         })();
