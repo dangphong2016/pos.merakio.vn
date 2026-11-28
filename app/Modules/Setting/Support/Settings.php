@@ -2,6 +2,7 @@
 
 namespace App\Modules\Setting\Support;
 
+use App\Modules\Product\Support\ImageStore;
 use App\Modules\Setting\Models\Setting;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -172,17 +173,7 @@ final class Settings
     /** URL công khai của một ảnh cấu hình (logo…), null nếu chưa có. */
     public static function imageUrl(string $key): ?string
     {
-        $value = trim((string) self::get($key, ''));
-
-        if ($value === '') {
-            return null;
-        }
-
-        if (preg_match('#^(https?:)?//#i', $value) || str_starts_with($value, 'data:')) {
-            return $value;
-        }
-
-        return rtrim((string) config('uploads.base_url'), '/').'/'.ltrim($value, '/');
+        return ImageStore::url((string) self::get($key, ''), ImageStore::KIND_SETTINGS);
     }
 
     /**

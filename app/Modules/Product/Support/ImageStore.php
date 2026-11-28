@@ -18,6 +18,9 @@ final class ImageStore
 
     public const KIND_VARIANT = 'variants';
 
+    /** Ảnh của module Cấu hình (logo cửa hàng…), thư mục SETTING_IMAGE_DIR. */
+    public const KIND_SETTINGS = 'settings';
+
     /** Thư mục gốc tuyệt đối chứa toàn bộ file tải lên. */
     public static function rootDir(): string
     {

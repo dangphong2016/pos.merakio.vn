@@ -95,7 +95,7 @@ class SettingController extends Controller
             }
 
             if ($request->hasFile($key)) {
-                $values[$key] = ImageStore::store($request->file($key), 'branding');
+                $values[$key] = ImageStore::store($request->file($key), ImageStore::KIND_SETTINGS);
 
                 if ($current !== null) {
                     ImageStore::delete((string) $current);

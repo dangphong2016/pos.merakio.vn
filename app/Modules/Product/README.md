@@ -26,7 +26,9 @@ UPLOAD_DIR=public/uploads                                  # thư mục gốc (t
 UPLOAD_BASE_URL=https://dev_admin.sieuthitrasua.vn/uploads  # URL công khai
 PRODUCT_IMAGE_DIR=products                                  # thư mục con ảnh sản phẩm
 PRODUCT_VARIANT_IMAGE_DIR=variants                          # thư mục con ảnh biến thể
+SETTING_IMAGE_DIR=settings                                  # thư mục con ảnh module Cấu hình (logo…)
 # PRODUCT_IMAGE_BASE_URL / PRODUCT_VARIANT_IMAGE_BASE_URL   # (tuỳ chọn) ghi đè base URL từng loại
+# SETTING_IMAGE_BASE_URL                                     # (tuỳ chọn) ghi đè base URL ảnh cấu hình
 ```
 
 Dev hiện tại dùng chung thư mục `public/uploads` của app admin

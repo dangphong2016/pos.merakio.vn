@@ -27,12 +27,10 @@
         </label>
     @elseif ($type === 'image')
         @php
-            $imageUrl = null;
-            if (filled($current)) {
-                $imageUrl = preg_match('#^(https?:)?//#i', $current) || str_starts_with($current, 'data:')
-                    ? $current
-                    : rtrim((string) config('uploads.base_url'), '/').'/'.ltrim($current, '/');
-            }
+            $imageUrl = \App\Modules\Product\Support\ImageStore::url(
+                $current,
+                \App\Modules\Product\Support\ImageStore::KIND_SETTINGS,
+            );
         @endphp
         <div class="st-label">{{ $labelText }}</div>
         <div class="st-upload {{ $invalid ? 'is-invalid' : '' }}">

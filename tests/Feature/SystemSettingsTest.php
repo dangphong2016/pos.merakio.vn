@@ -185,7 +185,7 @@ class SystemSettingsTest extends TestCase
         $stored = setting('store_logo');
 
         $this->assertNotNull($stored);
-        $this->assertStringStartsWith('branding/', $stored);
+        $this->assertStringStartsWith('settings/', $stored);
         $this->assertNotNull(ImageStore::absolutePath($stored));
         $this->assertNotNull(setting_image_url('store_logo'));
 

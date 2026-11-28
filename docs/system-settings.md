@@ -50,7 +50,7 @@ setting_image_url('store_logo');          // URL logo đã tải lên (hoặc nu
 
 1. Mở `SettingSchema::groups()`, thêm phần tử vào `fields` của nhóm phù hợp:
    `key`, `label`, `type`, `default`, `hint`, `col` (Bootstrap), tuỳ chọn `config` nếu muốn ghi đè config.
-2. Nếu là `image`, đặt `key` dạng `*_logo`… (controller tự lưu vào `public/uploads/branding`).
+2. Nếu là `image`, đặt `key` dạng `*_logo`… (controller tự lưu vào thư mục `SETTING_IMAGE_DIR`, mặc định `settings`).
 3. Không cần migration, không cần sửa controller/view. Chạy `php artisan view:cache` nếu đang cache view.
 
 Kiểu hỗ trợ: `text`, `textarea`, `email`, `tel`, `url`, `number`, `money`, `percent`, `time`,
@@ -80,7 +80,17 @@ chuẩn hoá `25.000` / `7,5`, chặn % sai, khôi phục mặc định, upload 
 
 ## Ghi chú
 
-- Ảnh logo lưu tại `public/uploads/branding/…`; URL công khai lấy từ `config('uploads.base_url')`
-  (giống ảnh sản phẩm).
+- Ảnh logo lưu tại `<UPLOAD_DIR>/<SETTING_IMAGE_DIR>/…` (mặc định `public/uploads/settings/`).
+  URL công khai lấy từ `config('uploads.settings.base_url')`; nếu `SETTING_IMAGE_BASE_URL`
+  để trống thì dùng chung `UPLOAD_BASE_URL` (giống ảnh sản phẩm).
+
+  ```
+  UPLOAD_DIR=D:/www/pos.sieuthitrasua.vn/public/uploads
+  UPLOAD_BASE_URL=https://dev_pos.sieuthitrasua.vn/uploads
+  SETTING_IMAGE_DIR=settings
+  # SETTING_IMAGE_BASE_URL=https://img.merakio.vn/settings   # (tuỳ chọn)
+  ```
+
+  Đường dẫn lưu trong DB dạng `settings/<file>`; ảnh cũ dạng URL tuyệt đối vẫn hiển thị nguyên vẹn.
 - Mọi thay đổi được ghi vào nhật ký hoạt động với action `settings.update` / `settings.reset`.
 - Trang tự ẩn nút "Khôi phục mặc định" khi nhóm chưa có tuỳ chỉnh nào (bộ đếm = 0).

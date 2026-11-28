@@ -31,4 +31,11 @@ return [
         'base_url' => env('PRODUCT_VARIANT_IMAGE_BASE_URL') ?: null,
     ],
 
+    // Ảnh của module Cấu hình (logo cửa hàng…). Dùng chung UPLOAD_DIR /
+    // UPLOAD_BASE_URL, chỉ khác thư mục con và có thể ghi đè base URL riêng.
+    'settings' => [
+        'dir' => env('SETTING_IMAGE_DIR', 'settings'),
+        'base_url' => env('SETTING_IMAGE_BASE_URL') ?: null,
+    ],
+
 ];
