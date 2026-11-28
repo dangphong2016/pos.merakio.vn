@@ -41,12 +41,35 @@
                     </template>
                     <span class="chip"><i class="bi bi-person"></i> <span x-text="order.customer_name || 'Khách lẻ'"></span></span>
                     <span class="chip"><i class="bi bi-clock"></i> <span x-text="order.opened_for"></span></span>
+                    <template x-if="order.split_from_code">
+                        <span class="chip chip--violet" :title="'Đơn này được tách ra từ ' + order.split_from_code">
+                            <i class="bi bi-scissors"></i> Tách từ <span x-text="order.split_from_code"></span>
+                        </span>
+                    </template>
+                    <template x-if="order.merged_into_order_id">
+                        <span class="chip chip--violet" :title="'Đơn này đã được gộp vào đơn khác'">
+                            <i class="bi bi-intersect"></i> Đã gộp vào <span x-text="order.merged_into_code || ('#' + order.merged_into_order_id)"></span>
+                        </span>
+                    </template>
                 </div>
             </div>
-            <div class="ms-auto d-flex align-items-center gap-2">
+            <div class="ms-auto d-flex align-items-center gap-2 flex-wrap justify-content-end">
                 <template x-if="order.table">
                     <button class="btn btn-soft" type="button" @click="openTransfer()">
                         <i class="bi bi-arrow-left-right me-1"></i> Chuyển bàn
+                    </button>
+                </template>
+                <button class="btn btn-soft" type="button" @click="openSplit()" :disabled="!order.items.length">
+                    <i class="bi bi-scissors me-1"></i> Tách đơn
+                </button>
+                <button class="btn btn-soft" type="button" @click="openMerge()" :disabled="!mergeCandidates.length">
+                    <i class="bi bi-intersect me-1"></i> Gộp đơn
+                    <span class="badge-soft ms-1" x-show="mergeBadgeCount" x-text="mergeBadgeCount"></span>
+                </button>
+                <template x-if="mergeUndo">
+                    <button class="btn btn-soft btn-soft--warn" type="button" @click="undoMerge()" :disabled="mergeBusy"
+                            :title="'Hoàn tác gộp đơn ' + mergeUndo.code">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i> Hoàn tác gộp <span x-text="mergeUndo.code"></span>
                     </button>
                 </template>
                 <button class="btn btn-soft" type="button" @click="noteOpen = true">
@@ -643,6 +666,442 @@
         </div>
     </div>
 
+    {{-- Tách đơn: chọn món/số lượng rồi chuyển sang bàn khác hoặc đơn mang về --}}
+    <div class="modal fade" :class="{ 'show d-block': splitOpen }" x-show="splitOpen" x-cloak
+         style="background:rgba(20,19,18,.5)">
+        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title">
+                            <i class="bi bi-scissors me-1"></i> Tách đơn <span x-text="order.code"></span>
+                            <span class="text-muted fw-normal" style="font-size:14px" x-show="order.table" x-cloak>
+                                · <span x-text="order.table?.name"></span><template x-if="order.table?.area"><span> · <span x-text="order.table.area"></span></span></template>
+                            </span>
+                        </h5>
+                        <div class="text-muted" style="font-size:14px">
+                            Chọn món và số lượng cần chuyển sang đơn mới. Đơn hiện tại giữ phần còn lại.
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" @click="closeSplit()"></button>
+                </div>
+
+                <div class="modal-body" x-show="!splitDone">
+                    <div x-show="splitTargetMode !== 'even'">
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                        <div class="section-label mb-0">Món cần tách</div>
+                        <button type="button" class="btn btn-soft btn-sm split-select-all"
+                                @click="toggleSelectAllSplit()">
+                            <i class="bi bi-check2-square me-1"></i>
+                            <span x-text="splitAllSelected ? 'Bỏ chọn' : 'Chọn tất cả'"></span>
+                        </button>
+                    </div>
+                    <div class="split-items">
+                        <template x-for="item in order.items" :key="item.id">
+                            <div class="split-item" :class="{ 'is-picked': splitQty[item.id] > 0, 'has-sent': item.is_sent }">
+                                <label class="split-item__check">
+                                    <input type="checkbox" :checked="splitQty[item.id] > 0"
+                                           @change="toggleSplitItem(item)">
+                                </label>
+                                <div class="split-item__main">
+                                    <div class="cart-item__name">
+                                        <span x-text="item.name"></span>
+                                        <span class="sent-badge" x-show="item.is_sent"
+                                              :title="'Món đã gửi bếp' + (item.sent_for ? ' ' + item.sent_for : '') + ' — tách ra dễ trùng món'">
+                                            <i class="bi bi-fire"></i> Đã gửi bếp
+                                        </span>
+                                    </div>
+                                    <div class="cart-item__mods" x-show="item.modifiers_text" x-text="item.modifiers_text"></div>
+                                    <div class="cart-item__price" x-text="item.unit_price_text + ' / phần'"></div>
+                                </div>
+                                <div class="qty-stepper" x-show="splitQty[item.id] > 0">
+                                    <button type="button" @click="bumpSplitQty(item, -1)" aria-label="Giảm"><i class="bi bi-dash"></i></button>
+                                    <input type="number" class="qty-stepper__input" min="0" step="1"
+                                           :max="item.quantity" :value="splitQty[item.id]"
+                                           @input="setSplitQty(item, $event.target.value)"
+                                           @focus="$event.target.select()"
+                                           aria-label="Số lượng tách">
+                                    <button type="button" @click="bumpSplitQty(item, 1)" aria-label="Tăng"><i class="bi bi-plus"></i></button>
+                                </div>
+                                <div class="split-item__sum" x-text="money((Number(splitQty[item.id]) || 0) * Number(item.unit_price))"></div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div class="split-hint" x-show="!splitSelectedCount">
+                        <i class="bi bi-info-circle"></i>
+                        <span>Chọn ít nhất 1 món. Không thể tách toàn bộ đơn — dùng Chuyển bàn nếu cần đổi hết.</span>
+                    </div>
+                    <div class="split-hint split-hint--ok" x-show="splitSelectedCount">
+                        <i class="bi bi-check2-circle"></i>
+                        <span>
+                            Đã chọn <strong x-text="splitSelectedCount"></strong> món ·
+                            <strong x-text="money(splitMovingTotal)"></strong>.
+                            Còn lại <strong x-text="splitRemainingQty"></strong> phần ở đơn này.
+                        </span>
+                    </div>
+
+                    {{-- Cảnh báo bếp: món đã gửi dễ bị làm trùng khi tách. --}}
+                    <div class="confirm-note confirm-note--warn mt-2" x-show="splitHasSent" x-cloak>
+                        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                        <span class="flex-grow-1">
+                            Có món <strong>đã gửi bếp</strong> trong phần cần tách. Bếp có thể đã làm đủ số lượng,
+                            tách ra dễ bị trùng món. Kiểm tra với bếp trước khi xác nhận.
+                        </span>
+                        <label class="split-ack">
+                            <input type="checkbox" x-model="splitSentAck">
+                            <span>Tôi đã kiểm tra, vẫn tách</span>
+                        </label>
+                    </div>
+                    </div>
+
+                    <div class="section-label mt-3">Chuyển tới</div>
+                    <div class="pos-tabs split-mode-tabs">
+                        <button type="button" class="pos-tab" :class="{ 'is-active': splitTargetMode === 'table' }"
+                                @click="splitTargetMode = 'table'">
+                            <i class="bi bi-grid-3x3-gap"></i> Bàn khác
+                            <span class="pos-tab__count" x-text="splitTables.length"></span>
+                        </button>
+                        <button type="button" class="pos-tab" :class="{ 'is-active': splitTargetMode === 'takeaway' }"
+                                @click="splitTargetMode = 'takeaway'">
+                            <i class="bi bi-bag"></i> Mang về
+                        </button>
+                        <button type="button" class="pos-tab" :class="{ 'is-active': splitTargetMode === 'even' }"
+                                @click="splitTargetMode = 'even'">
+                            <i class="bi bi-people"></i> Chia đều
+                        </button>
+                    </div>
+
+                    <div x-show="splitTargetMode === 'table'">
+                        <div class="transfer-toolbar">
+                            <div class="pos-tabs transfer-tabs">
+                                <button type="button" class="pos-tab"
+                                        :class="{ 'is-active': splitArea === 'all' }"
+                                        @click="splitArea = 'all'">
+                                    <i class="bi bi-grid"></i> Tất cả
+                                    <span class="pos-tab__count" x-text="splitTables.length"></span>
+                                </button>
+                                <template x-for="area in transferAreas" :key="area.id">
+                                    <button type="button" class="pos-tab"
+                                            :class="{ 'is-active': splitArea === area.id }"
+                                            @click="splitArea = area.id">
+                                        <span x-text="area.name"></span>
+                                    </button>
+                                </template>
+                            </div>
+                            <div class="search-field">
+                                <i class="bi bi-search"></i>
+                                <input type="search" placeholder="Tìm bàn..." x-model="splitSearch">
+                            </div>
+                        </div>
+
+                        <div class="transfer-grid">
+                            <template x-for="t in splitFilteredTables" :key="t.id">
+                                <button type="button" class="transfer-card"
+                                        :class="{ 'is-selected': splitTableId === t.id }"
+                                        @click="splitTableId = t.id">
+                                    <div class="transfer-card__top">
+                                        <span class="transfer-card__code" x-text="t.code"></span>
+                                        <span class="transfer-card__badge badge--available">Trống</span>
+                                    </div>
+                                    <div class="transfer-card__name" x-text="t.name"></div>
+                                    <div class="transfer-card__meta">
+                                        <i class="bi bi-person"></i> <span x-text="t.capacity"></span> chỗ
+                                        <template x-if="t.area">
+                                            <span>· <span x-text="t.area"></span></span>
+                                        </template>
+                                    </div>
+                                    <span class="transfer-card__check" x-show="splitTableId === t.id">
+                                        <i class="bi bi-check2-circle"></i>
+                                    </span>
+                                </button>
+                            </template>
+
+                            <div class="empty-state" x-show="!splitFilteredTables.length">
+                                <i class="bi bi-search"></i>
+                                Không có bàn trống phù hợp.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div x-show="splitTargetMode === 'takeaway'">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Kênh bán</label>
+                                <select class="form-select" x-model="splitChannel">
+                                    @foreach ($takeawayChannels as $key => $channel)
+                                        <option value="{{ $key }}">{{ $channel['label'] }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Tên khách <span class="text-muted">(không bắt buộc)</span></label>
+                                <input type="text" class="form-control" maxlength="150" x-model="splitCustomerName"
+                                       :placeholder="order.customer_name || 'Khách lẻ'">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Số điện thoại</label>
+                                <input type="tel" class="form-control" maxlength="30" x-model="splitCustomerPhone">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Ghi chú đơn mới</label>
+                                <input type="text" class="form-control" maxlength="500" x-model="splitNote">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div x-show="splitTargetMode === 'even'" x-cloak>
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-4">
+                                <label class="form-label">Số phần cần chia</label>
+                                <input type="number" class="form-control" min="2" max="20" step="1"
+                                       x-model.number="splitParts">
+                            </div>
+                            <div class="col-md-8">
+                                <div class="split-hint split-hint--ok mb-0">
+                                    <i class="bi bi-people"></i>
+                                    <span>
+                                        Chia đều <strong>toàn bộ món</strong> thành
+                                        <strong x-text="splitPartsValid ? splitParts : '—'"></strong> phần,
+                                        tạo <strong x-text="splitPartsValid ? splitParts - 1 : '—'"></strong> đơn mang về.
+                                        Đơn hiện tại giữ phần còn lại.
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-body" x-show="splitDone" x-cloak>
+                    <div class="transfer-success">
+                        <div class="pay-success__icon"><i class="bi bi-check2-circle"></i></div>
+                        <h3 class="pay-success__title">Đã tách đơn</h3>
+                        <p class="pay-success__sub" x-show="!splitDone?.targets?.length" x-cloak>
+                            <strong x-text="splitDone?.moved_count"></strong> món
+                            (<strong x-text="splitDone?.moved_total_text"></strong>) đã chuyển sang đơn
+                            <strong x-text="splitDone?.target?.code"></strong>
+                            <span x-show="splitDone?.target?.table"> · <span x-text="splitDone?.target?.table?.name"></span></span>.
+                        </p>
+                        <p class="pay-success__sub" x-show="splitDone?.targets?.length" x-cloak>
+                            Đã chia <strong x-text="splitDone?.moved_count"></strong> món
+                            (<strong x-text="splitDone?.moved_total_text"></strong>) thành
+                            <strong x-text="splitDone?.targets?.length"></strong> đơn mang về.
+                        </p>
+
+                        <div class="split-done-list" x-show="splitDone?.targets?.length" x-cloak>
+                            <template x-for="t in (splitDone?.targets || [])" :key="t.id">
+                                <div class="split-done-row">
+                                    <div>
+                                        <strong x-text="t.code"></strong>
+                                        <span class="text-muted" x-text="' · ' + t.total_text"></span>
+                                    </div>
+                                    <div class="d-flex gap-2">
+                                        <button type="button" class="btn btn-soft btn-sm"
+                                                @click="window.open(t.kitchen_ticket_url, '_blank')">
+                                            <i class="bi bi-printer me-1"></i> In phiếu bếp
+                                        </button>
+                                        <a class="btn btn-soft btn-sm" :href="t.url">
+                                            <i class="bi bi-box-arrow-up-right"></i>
+                                        </a>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <div class="d-flex justify-content-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-soft" @click="closeSplit()">
+                                <i class="bi bi-arrow-left me-1"></i> Ở lại đơn này
+                            </button>
+                            <button type="button" class="btn btn-soft" x-show="splitDone?.target_kitchen_ticket_url" x-cloak
+                                    @click="window.open(splitDone?.target_kitchen_ticket_url, '_blank')">
+                                <i class="bi bi-printer me-1"></i> In phiếu bếp
+                            </button>
+                            <a class="btn btn-brand" :href="splitDone?.target_url" x-show="splitDone?.target_url" x-cloak>
+                                <i class="bi bi-box-arrow-up-right me-1"></i> Mở đơn vừa tách
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer" x-show="!splitDone">
+                    <div class="me-auto transfer-foot transfer-foot--inline" x-show="splitTargetMode === 'table' && splitTarget">
+                        <i class="bi bi-info-circle"></i>
+                        <span>Chuyển sang</span> <strong x-text="splitTarget?.name"></strong>
+                    </div>
+                    <button type="button" class="btn btn-soft" @click="closeSplit()">Hủy</button>
+                    <button type="button" class="btn btn-brand px-4" @click="confirmSplit()"
+                            :disabled="!splitCanConfirm">
+                        <template x-if="!splitBusy">
+                            <span><i class="bi bi-scissors me-1"></i>
+                                <span x-text="splitTargetMode === 'even' ? 'Chia ' + (splitPartsValid ? splitParts : '') + ' phần' : 'Xác nhận tách'"></span>
+                            </span>
+                        </template>
+                        <template x-if="splitBusy">
+                            <span><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Đang tách...</span>
+                        </template>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Gộp đơn: chuyển toàn bộ món của đơn khác vào đơn hiện tại --}}
+    <div class="modal fade" :class="{ 'show d-block': mergeOpen }" x-show="mergeOpen" x-cloak
+         style="background:rgba(20,19,18,.5)">
+        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title"><i class="bi bi-intersect me-1"></i> Gộp đơn vào <span x-text="order.code"></span></h5>
+                        <div class="text-muted" style="font-size:14px">
+                            Chọn đơn đang mở cần gộp. Toàn bộ món sẽ chuyển sang đơn này, đơn nguồn đóng lại.
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" @click="closeMerge()"></button>
+                </div>
+                <div class="modal-body" x-show="!mergeDone">
+                    <div class="transfer-toolbar flex-wrap">
+                        <div class="pos-tabs merge-scope-tabs">
+                            <button type="button" class="pos-tab" :class="{ 'is-active': mergeScope === 'today' }"
+                                    @click="mergeScope = 'today'">
+                                <i class="bi bi-sun"></i> Hôm nay / ca này
+                                <span class="pos-tab__count" x-text="mergeCandidates.filter((c) => c.is_today || c.in_shift).length"></span>
+                            </button>
+                            <button type="button" class="pos-tab" :class="{ 'is-active': mergeScope === 'all' }"
+                                    @click="mergeScope = 'all'">
+                                <i class="bi bi-collection"></i> Tất cả
+                                <span class="pos-tab__count" x-text="mergeCandidates.length"></span>
+                            </button>
+                        </div>
+                        <div class="search-field flex-grow-1">
+                            <i class="bi bi-search"></i>
+                            <input type="search" placeholder="Tìm theo mã đơn, tên bàn, kênh..." x-model="mergeSearch">
+                        </div>
+                    </div>
+
+                    {{-- Đơn bỏ quên quá 24h: cảnh báo + đóng hàng loạt. --}}
+                    <div class="confirm-note confirm-note--warn mt-2" x-show="mergeStaleOrders.length" x-cloak>
+                        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                        <span class="flex-grow-1">
+                            Có <strong x-text="mergeStaleOrders.length"></strong> đơn mở quá 24h (thường là đơn bỏ quên).
+                            Nên đóng để danh sách gộp không bị nhiễu. Đơn đã gửi bếp sẽ được bỏ qua.
+                        </span>
+                        <button type="button" class="btn btn-soft btn-sm" @click="closeStaleOrders()"
+                                :disabled="staleCloseBusy">
+                            <span class="spinner-border spinner-border-sm me-1" x-show="staleCloseBusy" aria-hidden="true"></span>
+                            <i class="bi bi-x-circle me-1" x-show="!staleCloseBusy"></i> Đóng đơn quá 24h
+                        </button>
+                    </div>
+
+                    <div class="merge-list">
+                        <template x-for="c in mergeFiltered" :key="c.id">
+                            <button type="button" class="merge-card"
+                                    :class="{ 'is-selected': mergeSelectedIds.includes(c.id), 'is-stale': c.is_stale }"
+                                    @click="toggleMerge(c.id)">
+                                <div class="cart-item__avatar" x-text="c.code.slice(-2)"></div>
+                                <div class="merge-card__main">
+                                    <div class="open-order__code">
+                                        <span x-text="c.code"></span>
+                                        <span class="sent-badge sent-badge--muted" x-show="c.is_stale">
+                                            <i class="bi bi-clock-history"></i> Quá 24h
+                                        </span>
+                                    </div>
+                                    <div class="merge-card__meta">
+                                        <span x-text="c.table ? c.table + (c.table_area ? ' · ' + c.table_area : '') : c.type_label"></span>
+                                        <span class="channel-chip channel-chip--sm"
+                                              :class="c.is_online ? 'channel-chip--online' : 'channel-chip--offline'"
+                                              x-text="c.channel_label"></span>
+                                    </div>
+                                    <div class="open-order__meta">
+                                        <span x-text="c.item_count + ' món'"></span> ·
+                                        <span x-text="c.opened_for"></span>
+                                    </div>
+                                </div>
+                                <div class="open-order__total" x-text="c.total_text"></div>
+                                <span class="transfer-card__check" x-show="mergeSelectedIds.includes(c.id)">
+                                    <i class="bi bi-check2-circle"></i>
+                                </span>
+                            </button>
+                        </template>
+
+                        <div class="empty-state" x-show="!mergeFiltered.length">
+                            <i class="bi bi-intersect"></i>
+                            <span x-show="mergeScope === 'today'">Không có đơn hôm nay/ca này để gộp.</span>
+                            <span x-show="mergeScope === 'all'">Không có đơn đang mở nào khác để gộp.</span>
+                        </div>
+                    </div>
+
+                    <div class="confirm-note confirm-note--warn" x-show="mergeSelectedIds.length">
+                        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                        <span>
+                            Toàn bộ món của
+                            <strong x-text="mergeSelectedIds.length"></strong> đơn
+                            (<strong x-text="mergeSelectedItemCount"></strong> món) sẽ chuyển sang đơn này.
+                            Đơn nguồn đóng ở trạng thái <strong>Đã gộp đơn</strong> và bàn được trả trống.
+                            <span x-show="mergeSelectedIds.length === 1">Nhầm thì bấm <strong>Hoàn tác</strong> trong 10 phút.</span>
+                        </span>
+                    </div>
+                </div>
+
+                {{-- Kết quả gộp: giữ modal mở để hoàn tác ngay. --}}
+                <div class="modal-body" x-show="mergeDone" x-cloak>
+                    <div class="transfer-success">
+                        <div class="pay-success__icon"><i class="bi bi-check2-circle"></i></div>
+                        <h3 class="pay-success__title">Đã gộp đơn</h3>
+                        <p class="pay-success__sub" x-show="!mergeDone?.sources?.length" x-cloak>
+                            <strong x-text="mergeDone?.moved_count"></strong> món
+                            (<strong x-text="mergeDone?.moved_total_text"></strong>) từ
+                            <strong x-text="mergeDone?.source?.code"></strong> đã sang đơn này.
+                        </p>
+                        <p class="pay-success__sub" x-show="mergeDone?.sources?.length" x-cloak>
+                            Đã gộp <strong x-text="mergeDone?.sources?.length"></strong> đơn
+                            (<strong x-text="mergeDone?.moved_count"></strong> món,
+                            <strong x-text="mergeDone?.moved_total_text"></strong>) vào đơn này.
+                        </p>
+                        <div class="split-done-list" x-show="mergeDone?.sources?.length" x-cloak>
+                            <template x-for="s in (mergeDone?.sources || [])" :key="s.id">
+                                <div class="split-done-row">
+                                    <strong x-text="s.code"></strong>
+                                    <span class="text-muted" x-text="s.table ? ' · ' + s.table : ''"></span>
+                                </div>
+                            </template>
+                        </div>
+                        <div class="confirm-note mb-3" x-show="mergeDone?.sources?.length === 1">
+                            <i class="bi bi-info-circle" aria-hidden="true"></i>
+                            <span>Gộp nhầm? Bấm <strong>Hoàn tác gộp</strong> trong 10 phút để trả món về đơn nguồn.</span>
+                        </div>
+                        <div class="d-flex justify-content-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-soft" @click="closeMerge()">
+                                <i class="bi bi-check2 me-1"></i> Xong
+                            </button>
+                            <button type="button" class="btn btn-soft btn-soft--warn" @click="undoMerge()"
+                                    :disabled="mergeBusy" x-show="mergeDone?.sources?.length === 1">
+                                <span class="spinner-border spinner-border-sm me-1" x-show="mergeBusy" aria-hidden="true"></span>
+                                <i class="bi bi-arrow-counterclockwise me-1" x-show="!mergeBusy"></i> Hoàn tác gộp
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer" x-show="!mergeDone">
+                    <div class="me-auto transfer-foot transfer-foot--inline" x-show="mergeSelectedIds.length">
+                        <i class="bi bi-arrow-down-left-circle"></i>
+                        <strong x-text="mergeSelectedIds.length"></strong> <span>đơn →</span> <strong x-text="order.code"></strong>
+                    </div>
+                    <button type="button" class="btn btn-soft" @click="closeMerge()">Hủy</button>
+                    <button type="button" class="btn btn-brand px-4" @click="confirmMerge()"
+                            :disabled="mergeBusy || !mergeSelectedIds.length">
+                        <template x-if="!mergeBusy">
+                            <span><i class="bi bi-intersect me-1"></i> Gộp <span x-text="mergeSelectedIds.length || ''"></span> đơn</span>
+                        </template>
+                        <template x-if="mergeBusy">
+                            <span><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Đang gộp...</span>
+                        </template>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     @include('layouts.partials.pos-shortcuts')
 </div>
 @endsection
@@ -654,9 +1113,12 @@
     'catalog' => $catalog,
     'tables' => $transferTables,
     'transferAreas' => $transferAreas,
+    'mergeCandidates' => $mergeCandidates,
+    'mergeStaleCount' => $mergeStaleCount,
     'checkoutBlocked' => ! $checkoutShift,
     'routes' => [
         'pos' => route('order.pos'),
+        'edit' => route('order.edit', ['order' => '__ID__']),
         'data' => route('order.data', $order),
         'items' => route('order.items.store', $order),
         'item' => route('order.items.update', ['order' => $order, 'item' => '__ID__']),
@@ -665,6 +1127,10 @@
         'promotions' => route('order.promotions', $order),
         'note' => route('order.note', $order),
         'transfer' => route('order.transfer', $order),
+        'split' => route('order.split', $order),
+        'merge' => route('order.merge', $order),
+        'undoMerge' => route('order.merge.undo', $order),
+        'staleClose' => route('order.stale.close'),
         'confirm' => route('order.confirm', $order),
         'checkout' => route('order.checkout', $order),
         'receipt' => route('order.receipt', ['order' => $order, 'auto' => 1]),

@@ -2402,13 +2402,16 @@ a.pos-page-btn:hover {
 }
 
 .transfer-tabs {
-    flex: 1;
-    min-width: 240px;
+    flex: 1 1 240px;
+    min-width: 0;
     margin-bottom: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    overflow: visible;
-    padding-bottom: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
 }
 
 .transfer-toolbar .search-field {
@@ -2524,6 +2527,20 @@ a.pos-page-btn:hover {
 
 .transfer-foot strong {
     color: var(--pos-ink);
+}
+
+/* Footer gợi ý trong modal: ẩn trên mobile, hiện 1 hàng từ md trở lên.
+   Dùng display:none inline của x-show nên không dùng .d-md-flex (!important). */
+.transfer-foot--inline {
+    display: none;
+}
+
+@media (min-width: 768px) {
+    .transfer-foot--inline {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
 }
 
 .transfer-success {
@@ -3503,3 +3520,297 @@ html[data-pos-ui="dark"] hr {
     width: 18px;
 }
 
+
+/* ------------------------------------------------ Split / Merge order */
+
+.split-items {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 260px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.split-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--pos-line, #e7e5e4);
+    border-radius: 12px;
+    background: #fff;
+    transition: border-color .15s, background .15s;
+}
+
+.split-item.is-picked {
+    border-color: var(--pos-brand);
+    background: var(--pos-brand-soft);
+}
+
+.split-item__check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    cursor: pointer;
+}
+
+.split-item__check input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--pos-brand);
+    cursor: pointer;
+}
+
+.split-item__main {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.split-item__sum {
+    min-width: 84px;
+    text-align: right;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--pos-ink, #1c1917);
+}
+
+.split-hint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    background: #f8fafc;
+    color: var(--pos-muted, #78716c);
+}
+
+.split-hint--ok {
+    background: var(--pos-green-soft, #ecfdf5);
+    color: #0b7a44;
+}
+
+.split-mode-tabs {
+    margin-bottom: 10px;
+}
+
+.merge-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 340px;
+    overflow-y: auto;
+}
+
+.merge-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 12px;
+    text-align: left;
+    border: 1px solid var(--pos-line, #e7e5e4);
+    border-radius: 12px;
+    background: #fff;
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.merge-card:hover {
+    border-color: var(--pos-brand);
+}
+
+.merge-card.is-selected {
+    border-color: var(--pos-brand);
+    box-shadow: 0 0 0 2px var(--pos-brand-soft);
+}
+
+.merge-card__main {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.merge-card__meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--pos-muted, #78716c);
+}
+
+@media (max-width: 575.98px) {
+    .split-item,
+    .merge-card {
+        gap: 8px;
+    }
+
+    .split-item__sum {
+        min-width: 64px;
+        font-size: 13px;
+    }
+}
+.split-hint {
+    flex-wrap: wrap;
+}
+
+.split-hint > span {
+    min-width: 0;
+}
+
+/* --- Tách/gộp đơn: cảnh báo bếp, phạm vi danh sách, hoàn tác --- */
+
+.btn-soft--warn {
+    color: #b45309;
+    border-color: #fcd34d;
+    background: #fffbeb;
+}
+
+.btn-soft--warn:hover {
+    color: #92400e;
+    border-color: #f59e0b;
+    background: #fef3c7;
+}
+
+.sent-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.6;
+    color: #b45309;
+    background: #fef3c7;
+    border: 1px solid #fcd34d;
+    border-radius: 999px;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.sent-badge--muted {
+    color: #57534e;
+    background: #f5f5f4;
+    border-color: #d6d3d1;
+}
+
+.split-item.has-sent {
+    border-color: #fcd34d;
+}
+
+.split-ack {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 100%;
+    margin-top: 6px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.merge-scope-tabs {
+    flex: 0 0 auto;
+}
+
+.merge-card.is-stale {
+    background: #fafaf9;
+    border-style: dashed;
+}
+
+.merge-card.is-stale .open-order__total {
+    opacity: .7;
+}
+
+/* Cảnh báo bếp trong hộp tách: xuống dòng gọn, không ép chữ thành cột. */
+.confirm-note:has(.split-ack) {
+    flex-wrap: wrap;
+}
+
+.confirm-note:has(.split-ack) > .flex-grow-1 {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+
+.split-ack {
+    flex: 1 1 100%;
+    margin-left: 22px;
+}
+
+/* Nút bị khóa phải trông là bị khóa. */
+.btn-brand:disabled,
+.btn-brand.disabled {
+    background: #e7e5e4;
+    color: #a8a29e;
+    border-color: #e7e5e4;
+    opacity: 1;
+    cursor: not-allowed;
+    box-shadow: none;
+    filter: none;
+}
+
+.btn-brand:disabled:hover,
+.btn-brand:disabled:focus,
+.btn-brand.disabled:hover,
+.btn-brand.disabled:focus {
+    background: #e7e5e4;
+    color: #a8a29e;
+    filter: none;
+}
+
+/* ------------------------------------------------- Tách/gộp: nhập số lượng + chia đều */
+.qty-stepper__input {
+    width: 48px;
+    height: 28px;
+    border: 0;
+    border-left: 1px solid var(--pos-line, #e7e5e4);
+    border-right: 1px solid var(--pos-line, #e7e5e4);
+    background: transparent;
+    color: var(--pos-ink, #1c1917);
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.qty-stepper__input::-webkit-outer-spin-button,
+.qty-stepper__input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.qty-stepper__input:focus {
+    outline: none;
+    background: var(--pos-brand-soft, #fff7ed);
+}
+
+.split-select-all {
+    flex: 0 0 auto;
+}
+
+.split-done-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+    margin: 0 auto 14px;
+    max-width: 460px;
+    text-align: left;
+}
+
+.split-done-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--pos-line, #e7e5e4);
+    border-radius: 10px;
+    background: #fff;
+    font-size: 13.5px;
+}

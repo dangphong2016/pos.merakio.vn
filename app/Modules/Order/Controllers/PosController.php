@@ -229,6 +229,52 @@ class PosController extends Controller
             ->orderBy('sort_order')
             ->get(['id', 'name', 'code']);
 
+        // Đơn đang mở khác — nguồn để gộp vào đơn hiện tại. Chỉ lấy đơn có món,
+        // kèm bàn/kênh để thu ngân nhận diện nhanh. Mỗi dòng mang thêm cờ
+        // "hôm nay" / "quá 24h" để giao diện mặc định ẩn đơn cũ và cảnh báo.
+        $now = now();
+        $startOfToday = $now->copy()->startOfDay();
+        $staleBefore = $now->copy()->subHours(24);
+        $activeShiftId = Shift::activeFor(auth()->id())?->id;
+
+        $mergeCandidates = Order::query()
+            ->with(['items:id,order_id,quantity', 'table:id,name,area_id', 'table.area:id,name'])
+            ->whereKeyNot($order->id)
+            ->open()
+            ->latest('id')
+            ->get()
+            ->filter(fn (Order $candidate) => $candidate->items->isNotEmpty())
+            ->map(function (Order $candidate) use ($startOfToday, $staleBefore, $activeShiftId) {
+                $createdAt = $candidate->created_at;
+
+                return [
+                    'id' => $candidate->id,
+                    'code' => $candidate->code,
+                    'type' => $candidate->type,
+                    'type_label' => $candidate->isTakeaway() ? 'Mang về' : 'Tại bàn',
+                    'table' => $candidate->table?->name,
+                    'table_area' => $candidate->table?->area?->name,
+                    'channel_label' => $candidate->channel_label,
+                    'is_online' => $candidate->isOnlineOrder(),
+                    'total' => (float) $candidate->total,
+                    'total_text' => vnd($candidate->total),
+                    'item_count' => $candidate->items->count(),
+                    'quantity_total' => (float) $candidate->items->sum('quantity'),
+                    'opened_for' => $createdAt?->diffForHumans(short: true),
+                    'created_at' => $createdAt?->toIso8601String(),
+                    'created_ts' => $createdAt?->getTimestampMs(),
+                    // Mặc định chỉ hiện đơn của hôm nay hoặc thuộc ca đang mở.
+                    'is_today' => $createdAt !== null && $createdAt->greaterThanOrEqualTo($startOfToday),
+                    'in_shift' => $activeShiftId !== null
+                        && (int) $candidate->shift_id === (int) $activeShiftId,
+                    // Đơn mở quá 24h: gần như chắc chắn là đơn bỏ quên.
+                    'is_stale' => $createdAt !== null && $createdAt->lessThan($staleBefore),
+                ];
+            })
+            ->values();
+
+        $mergeStaleCount = $mergeCandidates->where('is_stale', true)->count();
+
         // Ca để thu tiền: ca đang mở của đơn, nếu không có thì ca đang mở của người dùng.
         $orderShift = $order->shift_id ? Shift::query()->find($order->shift_id) : null;
         $checkoutShift = ($orderShift && $orderShift->isOpen())
@@ -242,7 +288,93 @@ class PosController extends Controller
             'categories' => $categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])->values(),
             'transferTables' => $transferTables,
             'transferAreas' => $transferAreas,
+            'mergeCandidates' => $mergeCandidates,
+            'mergeStaleCount' => $mergeStaleCount,
+            'takeawayChannels' => Order::channels(Order::TAKEAWAY_CHANNELS),
             'checkoutShift' => $checkoutShift,
         ]);
+    }
+
+    /**
+     * Đóng các đơn mở đã quá 24h (đơn bỏ quên).
+     *
+     * Chỉ đóng đơn KHÔNG có món đã gửi bếp và đang ở trạng thái nháp/đang phục
+     * vụ. Đơn có món đã gửi bếp phải xử lý thủ công để tránh mất doanh thu.
+     * Đơn được chuyển sang "Đã hủy" kèm ghi chú hệ thống, không xóa dữ liệu.
+     */
+    public function closeStaleOrders(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $data = $request->validate([
+            'order_ids' => ['nullable', 'array'],
+            'order_ids.*' => ['integer', 'exists:orders,id'],
+        ]);
+
+        $cutoff = now()->subHours(24);
+
+        $query = Order::query()
+            ->open()
+            ->where('created_at', '<', $cutoff);
+
+        if (! empty($data['order_ids'])) {
+            $query->whereIn('id', $data['order_ids']);
+        }
+
+        $orders = $query->with('items:id,order_id,sent_to_kitchen_at')->get();
+
+        $closed = [];
+        $skipped = [];
+
+        foreach ($orders as $stale) {
+            $hasSent = $stale->items->contains(fn ($item) => $item->sent_to_kitchen_at !== null);
+
+            if ($hasSent) {
+                $skipped[] = $stale->code;
+
+                continue;
+            }
+
+            $stale->status = Order::STATUS_CANCELLED;
+            $stale->note = trim(($stale->note ? $stale->note.' ' : '').'[Hệ thống] Tự đóng đơn mở quá 24h.');
+            $stale->save();
+
+            $this->releaseTable($stale);
+
+            $closed[] = $stale->code;
+        }
+
+        if ($closed) {
+            ActivityLogger::log(
+                'order.stale_close',
+                'Tự đóng '.count($closed).' đơn mở quá 24h: '.implode(', ', $closed),
+                ['meta' => ['closed' => $closed, 'skipped' => $skipped]],
+            );
+
+            BoardBroadcaster::push('order.stale_closed');
+        }
+
+        return response()->json([
+            'closed' => $closed,
+            'skipped' => $skipped,
+            'message' => $closed
+                ? 'Đã đóng '.count($closed).' đơn mở quá 24h.'.(count($skipped) ? ' Bỏ qua '.count($skipped).' đơn đã gửi bếp.' : '')
+                : ($skipped ? 'Không đóng đơn nào: '.count($skipped).' đơn đã gửi bếp cần xử lý tay.' : 'Không có đơn nào quá 24h.'),
+        ]);
+    }
+
+    private function releaseTable(Order $order): void
+    {
+        if (! $order->dining_table_id) {
+            return;
+        }
+
+        $stillOpen = Order::query()
+            ->where('dining_table_id', $order->dining_table_id)
+            ->whereKeyNot($order->id)
+            ->open()
+            ->exists();
+
+        if (! $stillOpen) {
+            $order->table?->update(['status' => 'available']);
+        }
     }
 }

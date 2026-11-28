@@ -31,7 +31,7 @@ class OrderHistoryController extends Controller
         $base = $this->query($filters);
 
         $orders = (clone $base)
-            ->with(['table:id,name,area_id', 'table.area:id,name', 'creator:id,name,username,role'])
+            ->with(['table:id,name,area_id', 'table.area:id,name', 'creator:id,name,username,role', 'splitParent:id,code', 'mergedInto:id,code'])
             ->withSum('items as item_qty', 'quantity')
             ->orderByDesc('checked_out_at')
             ->orderByDesc('created_at')

@@ -495,6 +495,30 @@
             transferArea: 'all',
             transferSearch: '',
             transferring: false,
+            mergeCandidates: data.mergeCandidates || [],
+            mergeStaleCount: Number(data.mergeStaleCount) || 0,
+            mergeScope: 'today',
+            splitOpen: false,
+            splitBusy: false,
+            splitDone: null,
+            splitSentAck: false,
+            splitTargetMode: 'table',
+            splitTableId: null,
+            splitArea: 'all',
+            splitSearch: '',
+            splitChannel: 'takeaway',
+            splitCustomerName: '',
+            splitCustomerPhone: '',
+            splitNote: '',
+            splitQty: {},
+            splitParts: 2,
+            mergeOpen: false,
+            mergeBusy: false,
+            mergeSearch: '',
+            mergeSelectedIds: [],
+            mergeDone: null,
+            mergeUndo: null,
+            staleCloseBusy: false,
             noteForm: {
                 customer_name: data.order?.customer_name || '',
                 customer_phone: data.order?.customer_phone || '',
@@ -543,6 +567,8 @@
                         if (this.promotionOpen) { this.promotionOpen = false; return; }
                         if (this.discountOpen) { this.discountOpen = false; return; }
                         if (this.noteOpen) { this.noteOpen = false; return; }
+                        if (this.splitOpen) { this.closeSplit(); return; }
+                        if (this.mergeOpen) { this.closeMerge(); return; }
                         if (this.transferOpen) { this.closeTransfer(); return; }
                         if (this.pickedProduct) { this.pickedProduct = null; return; }
 
@@ -560,6 +586,15 @@
                             event.preventDefault();
                             this.submitPayment();
                         }
+                        return;
+                    }
+
+                    // Tách đơn: Enter xác nhận khi đã chọn món + đích hợp lệ (bỏ qua ô ghi chú nhiều dòng).
+                    if (this.splitOpen && !this.splitDone && key === 'Enter') {
+                        const tag = (event.target.tagName || '').toLowerCase();
+                        if (tag === 'textarea' || event.target.isContentEditable) return;
+                        event.preventDefault();
+                        if (this.splitCanConfirm) this.confirmSplit();
                         return;
                     }
 
@@ -638,7 +673,8 @@
 
             get modalOpen() {
                 return this.paymentOpen || this.promotionOpen || this.discountOpen
-                    || this.noteOpen || this.transferOpen || !!this.pickedProduct || this.shortcutsOpen;
+                    || this.noteOpen || this.transferOpen || this.splitOpen || this.mergeOpen
+                    || !!this.pickedProduct || this.shortcutsOpen;
             },
 
             get shortcutRows() {
@@ -800,11 +836,549 @@
                     this.order = result.order;
                     this.transferDone = result;
                     this.syncTablesAfterTransfer(result);
-                    toast(result.message || 'Đã chuyển bàn.');
+                    // Panel kết quả đã hiện: không bắn toast trùng.
                 } catch (error) {
                     toast(error.message, 'error');
                 } finally {
                     this.transferring = false;
+                }
+            },
+
+            /* ------------------------------------------------- tách đơn */
+
+            get splitTables() {
+                return this.tables.filter((t) => !t.is_current && t.status === 'available');
+            },
+
+            get splitFilteredTables() {
+                const keyword = this.splitSearch.trim().toLowerCase();
+                let list = this.splitTables;
+
+                if (this.splitArea !== 'all') {
+                    list = list.filter((t) => t.area_id === this.splitArea);
+                }
+
+                if (keyword) {
+                    list = list.filter((t) =>
+                        (t.code || '').toLowerCase().includes(keyword) ||
+                        (t.name || '').toLowerCase().includes(keyword)
+                    );
+                }
+
+                return list;
+            },
+
+            get splitTarget() {
+                return this.splitTables.find((t) => t.id === this.splitTableId) || null;
+            },
+
+            get splitSelectedCount() {
+                return Object.keys(this.splitQty).filter((id) => Number(this.splitQty[id]) > 0).length;
+            },
+
+            /** Trong các món đang chọn, có món nào bếp đã nhận chưa. */
+            get splitHasSent() {
+                return (this.order.items || []).some(
+                    (item) => item.is_sent && (Number(this.splitQty[item.id]) || 0) > 0
+                );
+            },
+
+            get splitNeedsAck() {
+                return this.splitHasSent && !this.splitSentAck;
+            },
+
+            get splitSelectedQty() {
+                return Object.keys(this.splitQty).reduce((sum, id) => sum + (Number(this.splitQty[id]) || 0), 0);
+            },
+
+            /** Đã tick hết các dòng món chưa. */
+            get splitAllSelected() {
+                const items = this.order.items || [];
+                return items.length > 0 && items.every((item) => (Number(this.splitQty[item.id]) || 0) > 0);
+            },
+
+            get splitPartsValid() {
+                const parts = Number(this.splitParts);
+                return Number.isInteger(parts) && parts >= 2 && parts <= 20;
+            },
+
+            get splitRemainingQty() {
+                const remaining = Number(this.order.quantity_total || 0) - this.splitSelectedQty;
+                return Math.max(0, Math.round(remaining * 100) / 100);
+            },
+
+            get splitMovingTotal() {
+                return (this.order.items || []).reduce(
+                    (sum, item) => sum + (Number(this.splitQty[item.id]) || 0) * Number(item.unit_price || 0),
+                    0
+                );
+            },
+
+            /** Đủ điều kiện bấm "Xác nhận tách" (dùng chung cho nút và phím Enter). */
+            get splitCanConfirm() {
+                if (this.splitBusy || this.splitDone) {
+                    return false;
+                }
+
+                if (this.splitTargetMode === 'even') {
+                    return this.splitPartsValid && (this.order.items || []).length > 0;
+                }
+
+                if (!this.splitSelectedCount || this.splitNeedsAck) {
+                    return false;
+                }
+
+                return this.splitTargetMode === 'table' ? !!this.splitTableId : true;
+            },
+
+            openSplit() {
+                if (!(this.order.items || []).length) {
+                    toast('Đơn chưa có món nào để tách.', 'error');
+                    return;
+                }
+
+                this.splitDone = null;
+                this.splitSentAck = false;
+                this.splitQty = {};
+                this.splitTargetMode = 'table';
+                this.splitTableId = null;
+                this.splitArea = 'all';
+                this.splitSearch = '';
+                this.splitChannel = 'takeaway';
+                this.splitCustomerName = '';
+                this.splitCustomerPhone = '';
+                this.splitNote = '';
+                this.splitParts = 2;
+                this.splitOpen = true;
+            },
+
+            closeSplit() {
+                if (this.splitBusy) return;
+                this.splitOpen = false;
+                this.splitDone = null;
+                this.splitSentAck = false;
+                this.splitQty = {};
+                this.splitTableId = null;
+            },
+
+            splitQtyOf(item) {
+                return Number(this.splitQty[item.id]) || 0;
+            },
+
+            toggleSplitItem(item) {
+                const current = this.splitQtyOf(item);
+                this.setSplitQty(item, current > 0 ? 0 : Math.min(1, Number(item.quantity) || 1));
+            },
+
+            bumpSplitQty(item, delta) {
+                this.setSplitQty(item, this.splitQtyOf(item) + delta);
+            },
+
+            /** Tick tất cả dòng (mỗi dòng 1 phần); bấm lần nữa để bỏ chọn. */
+            toggleSelectAllSplit() {
+                if (this.splitAllSelected) {
+                    this.splitQty = {};
+                    this.splitSentAck = false;
+                    return;
+                }
+
+                const next = {};
+
+                (this.order.items || []).forEach((item) => {
+                    next[item.id] = Math.min(1, Number(item.quantity) || 1);
+                });
+
+                this.splitQty = next;
+            },
+
+            setSplitQty(item, value) {
+                const max = Number(item.quantity) || 0;
+                const qty = Math.min(max, Math.max(0, Math.round(value * 100) / 100));
+                this.splitQty = { ...this.splitQty, [item.id]: qty };
+
+                // Đổi món đã chọn thì phải xác nhận lại cảnh báo bếp.
+                if (!this.splitHasSent) {
+                    this.splitSentAck = false;
+                }
+            },
+
+            async confirmSplit() {
+                if (this.splitTargetMode === 'even') {
+                    return this.confirmSplitEven();
+                }
+
+                if (this.splitBusy || !this.splitSelectedCount) return;
+
+                const items = (this.order.items || [])
+                    .filter((item) => this.splitQtyOf(item) > 0)
+                    .map((item) => ({ id: item.id, quantity: this.splitQtyOf(item) }));
+
+                if (!items.length) {
+                    toast('Chọn ít nhất 1 món để tách.', 'error');
+                    return;
+                }
+
+                if (this.splitTargetMode === 'table' && !this.splitTableId) {
+                    toast('Chọn bàn nhận đơn tách.', 'error');
+                    return;
+                }
+
+                if (this.splitNeedsAck) {
+                    toast('Món đã gửi bếp: xác nhận đã hiểu rủi ro trước khi tách.', 'error');
+                    return;
+                }
+
+                this.splitBusy = true;
+                try {
+                    const body = { items, target_mode: this.splitTargetMode };
+
+                    if (this.splitTargetMode === 'table') {
+                        body.dining_table_id = this.splitTableId;
+                    } else {
+                        body.channel = this.splitChannel;
+                        body.customer_name = this.splitCustomerName || null;
+                        body.customer_phone = this.splitCustomerPhone || null;
+                        body.note = this.splitNote || null;
+                    }
+
+                    const result = await api('post', this.routes.split, body);
+
+                    this.order = result.order;
+                    this.lastPayload = result.order;
+                    this.splitDone = result;
+
+                    // Bàn đích chuyển sang có khách để lần tách/gộp sau hiển thị đúng.
+                    if (result.target?.table) {
+                        const table = this.tables.find((t) => t.id === result.target.table.id);
+                        if (table) {
+                            table.status = 'occupied';
+                            table.order_code = result.target.code;
+                        }
+                    }
+
+                    // Danh sách gộp là dữ liệu server render lúc mở trang: bổ sung
+                    // đơn vừa tách để gộp lại được ngay, không cần tải lại trang.
+                    if (result.target) {
+                        this.mergeCandidates = [
+                            this.mergeCandidateFrom(result.target),
+                            ...this.mergeCandidates.filter((c) => c.id !== result.target.id),
+                        ];
+                    }
+
+                    // Panel kết quả đã hiện: không bắn toast trùng.
+                } catch (error) {
+                    toast(error.message, 'error');
+                } finally {
+                    this.splitBusy = false;
+                }
+            },
+
+            /**
+             * Chia đều toàn bộ đơn thành N phần: tạo N-1 đơn mang về, mỗi phần
+             * nhận 1/N số lượng từng dòng; đơn gốc giữ phần còn lại.
+             */
+            async confirmSplitEven() {
+                if (this.splitBusy) return;
+
+                const parts = Number(this.splitParts);
+
+                if (!this.splitPartsValid) {
+                    toast('Số phần phải là số nguyên từ 2 đến 20.', 'error');
+                    return;
+                }
+
+                const snapshot = (this.order.items || [])
+                    .map((item) => ({ id: item.id, quantity: Number(item.quantity) || 0 }))
+                    .filter((item) => item.quantity > 0);
+
+                if (!snapshot.length) {
+                    toast('Đơn chưa có món nào để chia.', 'error');
+                    return;
+                }
+
+                this.splitBusy = true;
+                const targets = [];
+                let movedCount = 0;
+                let movedTotal = 0;
+
+                try {
+                    for (let part = 1; part < parts; part += 1) {
+                        const items = snapshot
+                            .map((item) => ({
+                                id: item.id,
+                                quantity: Math.floor((item.quantity / parts) * 100) / 100,
+                            }))
+                            .filter((item) => item.quantity >= 0.01);
+
+                        if (!items.length) {
+                            throw new Error('Số lượng mỗi phần quá nhỏ để chia. Giảm số phần rồi thử lại.');
+                        }
+
+                        const result = await api('post', this.routes.split, {
+                            items,
+                            target_mode: 'takeaway',
+                            channel: this.splitChannel,
+                            customer_name: 'Phần ' + part + '/' + parts,
+                            note: this.splitNote || null,
+                        });
+
+                        this.order = result.order;
+                        this.lastPayload = result.order;
+                        movedCount += Number(result.moved_count) || 0;
+                        movedTotal += Number(result.moved_total) || 0;
+
+                        targets.push({
+                            id: result.target.id,
+                            code: result.target.code,
+                            total_text: result.target.total_text,
+                            url: result.target_url,
+                            kitchen_ticket_url: result.target_kitchen_ticket_url,
+                        });
+
+                        this.mergeCandidates = [
+                            this.mergeCandidateFrom(result.target),
+                            ...this.mergeCandidates.filter((c) => c.id !== result.target.id),
+                        ];
+                    }
+
+                    this.splitDone = {
+                        targets,
+                        target: null,
+                        moved_count: movedCount,
+                        moved_total: movedTotal,
+                        moved_total_text: this.money(movedTotal),
+                        target_url: null,
+                        target_kitchen_ticket_url: null,
+                    };
+                } catch (error) {
+                    toast(error.message, 'error');
+                } finally {
+                    this.splitBusy = false;
+                }
+            },
+
+            /* --------------------------------------------------- gộp đơn */
+
+            /** Đơn hiển thị theo phạm vi: mặc định "Hôm nay / ca này". */
+            get mergeVisible() {
+                if (this.mergeScope === 'all') return this.mergeCandidates;
+
+                return this.mergeCandidates.filter((c) => c.is_today || c.in_shift);
+            },
+
+            /** Số đơn hiển thị trên badge: khớp với danh sách mặc định. */
+            get mergeBadgeCount() {
+                return this.mergeVisible.length;
+            },
+
+            /** Đơn mở quá 24h — ứng viên tự đóng. */
+            get mergeStaleOrders() {
+                return this.mergeCandidates.filter((c) => c.is_stale);
+            },
+
+            get mergeFiltered() {
+                const keyword = this.mergeSearch.trim().toLowerCase();
+                if (!keyword) return this.mergeVisible;
+
+                return this.mergeVisible.filter((c) =>
+                    (c.code || '').toLowerCase().includes(keyword) ||
+                    (c.table || '').toLowerCase().includes(keyword) ||
+                    (c.table_area || '').toLowerCase().includes(keyword) ||
+                    (c.channel_label || '').toLowerCase().includes(keyword)
+                );
+            },
+
+            get mergeSelectedList() {
+                return this.mergeCandidates.filter((c) => this.mergeSelectedIds.includes(c.id));
+            },
+
+            /** Tổng số món của các đơn đang tick, dùng cho dòng cảnh báo. */
+            get mergeSelectedItemCount() {
+                return this.mergeSelectedList.reduce((sum, c) => sum + (Number(c.item_count) || 0), 0);
+            },
+
+            toggleMerge(id) {
+                this.mergeSelectedIds = this.mergeSelectedIds.includes(id)
+                    ? this.mergeSelectedIds.filter((item) => item !== id)
+                    : [...this.mergeSelectedIds, id];
+            },
+
+            /** Chuyển payload đơn thành một dòng trong danh sách gộp. */
+            mergeCandidateFrom(order) {
+                return {
+                    id: order.id,
+                    code: order.code,
+                    type: order.type,
+                    type_label: order.type_label,
+                    table: order.table ? order.table.name : null,
+                    table_area: order.table ? (order.table.area || null) : null,
+                    channel_label: order.channel_label,
+                    is_online: !!order.is_online,
+                    total: Number(order.total) || 0,
+                    total_text: order.total_text,
+                    item_count: Number(order.item_count) || 0,
+                    quantity_total: Number(order.quantity_total) || 0,
+                    opened_for: order.opened_for,
+                    is_today: true,
+                    in_shift: true,
+                    is_stale: false,
+                };
+            },
+
+            openMerge() {
+                if (!this.mergeCandidates.length) {
+                    toast('Không có đơn đang mở nào khác để gộp.', 'error');
+                    return;
+                }
+
+                this.mergeSearch = '';
+                this.mergeSelectedIds = [];
+                this.mergeDone = null;
+                this.mergeOpen = true;
+            },
+
+            closeMerge() {
+                if (this.mergeBusy) return;
+                this.mergeOpen = false;
+                this.mergeSelectedIds = [];
+                this.mergeDone = null;
+            },
+
+            async confirmMerge() {
+                if (this.mergeBusy || !this.mergeSelectedIds.length) return;
+
+                const ids = [...this.mergeSelectedIds];
+                this.mergeBusy = true;
+                const sources = [];
+                let movedCount = 0;
+                let movedTotal = 0;
+
+                try {
+                    for (const id of ids) {
+                        const candidate = this.mergeCandidates.find((c) => c.id === id);
+
+                        if (!candidate) {
+                            continue;
+                        }
+
+                        const result = await api('post', this.routes.merge, {
+                            source_order_id: id,
+                        });
+
+                        this.order = result.order;
+                        this.lastPayload = result.order;
+                        this.mergeCandidates = this.mergeCandidates.filter((c) => c.id !== id);
+                        movedCount += Number(result.moved_count) || 0;
+                        movedTotal += Number(result.moved_total) || 0;
+                        sources.push({
+                            id: result.source.id,
+                            code: result.source.code,
+                            table: candidate.table,
+                        });
+
+                        if (result.released_table) {
+                            const table = this.tables.find((t) => t.id === result.released_table.id);
+                            if (table) {
+                                table.status = 'available';
+                                table.order_code = null;
+                            }
+                        }
+
+                        this.mergeUndo = result.source
+                            ? { id: result.source.id, code: result.source.code }
+                            : null;
+                    }
+
+                    // Giữ modal mở ở màn hình kết quả để có nút hoàn tác.
+                    this.mergeDone = {
+                        sources,
+                        source: sources.length === 1 ? sources[0] : null,
+                        moved_count: movedCount,
+                        moved_total: movedTotal,
+                        moved_total_text: this.money(movedTotal),
+                    };
+
+                    // Panel kết quả đã hiện: không bắn toast trùng.
+                    this.mergeSelectedIds = [];
+                } catch (error) {
+                    if (sources.length) {
+                        this.mergeDone = {
+                            sources,
+                            source: sources.length === 1 ? sources[0] : null,
+                            moved_count: movedCount,
+                            moved_total: movedTotal,
+                            moved_total_text: this.money(movedTotal),
+                        };
+                        this.mergeSelectedIds = [];
+                    }
+
+                    toast(error.message, 'error');
+                } finally {
+                    this.mergeBusy = false;
+                }
+            },
+
+            /** Hoàn tác lần gộp vừa làm (server giới hạn 10 phút). */
+            async undoMerge() {
+                if (this.mergeBusy) return;
+
+                this.mergeBusy = true;
+                try {
+                    const result = await api('post', this.routes.undoMerge, {});
+
+                    this.order = result.order;
+                    this.lastPayload = result.order;
+                    this.mergeDone = null;
+                    this.mergeUndo = null;
+                    this.mergeOpen = false;
+
+                    if (result.source) {
+                        this.mergeCandidates = [
+                            this.mergeCandidateFrom(result.source),
+                            ...this.mergeCandidates.filter((c) => c.id !== result.source.id),
+                        ];
+
+                        if (result.source.table) {
+                            const table = this.tables.find((t) => t.id === result.source.table.id);
+                            if (table) {
+                                table.status = 'occupied';
+                                table.order_code = result.source.code;
+                            }
+                        }
+                    }
+
+                    toast(result.message || 'Đã hoàn tác gộp.');
+                } catch (error) {
+                    toast(error.message, 'error');
+                } finally {
+                    this.mergeBusy = false;
+                }
+            },
+
+            /** Đóng các đơn mở quá 24h (bỏ quên) từ cảnh báo trong hộp gộp. */
+            async closeStaleOrders() {
+                if (this.staleCloseBusy || !this.mergeStaleOrders.length) return;
+
+                const ids = this.mergeStaleOrders.map((c) => c.id);
+
+                if (!window.confirm('Đóng ' + ids.length + ' đơn mở quá 24h? Đơn có món đã gửi bếp sẽ được bỏ qua.')) {
+                    return;
+                }
+
+                this.staleCloseBusy = true;
+                try {
+                    const result = await api('post', this.routes.staleClose, { order_ids: ids });
+
+                    // Bỏ các đơn đã đóng khỏi danh sách gộp rồi tính lại số còn lại.
+                    const closedCodes = new Set(result.closed || []);
+                    this.mergeCandidates = this.mergeCandidates.filter((c) => !closedCodes.has(c.code));
+                    this.mergeStaleCount = this.mergeStaleOrders.length;
+
+                    toast(result.message || 'Đã đóng đơn quá 24h.', (result.closed || []).length ? 'success' : 'error');
+                } catch (error) {
+                    toast(error.message, 'error');
+                } finally {
+                    this.staleCloseBusy = false;
                 }
             },
 

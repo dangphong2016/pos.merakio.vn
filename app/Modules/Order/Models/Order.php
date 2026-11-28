@@ -130,6 +130,9 @@ class Order extends Model
     /** Đơn đã thanh toán nhưng được hoàn tiền toàn bộ (đơn gốc vẫn giữ nguyên). */
     public const STATUS_REFUNDED = 'refunded';
 
+    /** Đơn đã được gộp vào đơn khác (món đã chuyển hết, không còn doanh thu). */
+    public const STATUS_MERGED = 'merged';
+
     /** Orders that still occupy a table / are being edited. */
     public const OPEN_STATUSES = [self::STATUS_DRAFT, self::STATUS_PENDING];
 
@@ -137,6 +140,7 @@ class Order extends Model
         'code', 'type', 'source', 'channel', 'channel_type', 'dining_table_id', 'status',
         'subtotal', 'discount_amount', 'promotion_discount', 'total',
         'promotion_id', 'promotion_code', 'promotion_name',
+        'split_from_order_id', 'merged_into_order_id',
         'customer_name', 'customer_phone', 'note',
         'payment_method', 'paid_amount', 'change_amount',
         'refund_status', 'refunded_amount', 'refunded_at', 'refunded_by',
@@ -276,6 +280,18 @@ class Order extends Model
         return $this->belongsTo(\App\Modules\Promotion\Models\Promotion::class);
     }
 
+    /** Đơn gốc nếu đơn này được tạo bằng thao tác tách. */
+    public function splitParent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'split_from_order_id');
+    }
+
+    /** Đơn đích nếu đơn này đã bị gộp vào đơn khác. */
+    public function mergedInto(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'merged_into_order_id');
+    }
+
     /** Khách đã được giảm bao nhiêu (thủ công + khuyến mãi). */
     public function getDiscountTotalAttribute(): float
     {
@@ -348,6 +364,7 @@ class Order extends Model
             self::STATUS_PENDING => 'Đang phục vụ',
             self::STATUS_COMPLETED => 'Đã thanh toán',
             self::STATUS_CANCELLED => 'Đã hủy',
+            self::STATUS_MERGED => 'Đã gộp đơn',
             default => $this->status,
         };
     }

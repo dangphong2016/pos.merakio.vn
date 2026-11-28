@@ -104,6 +104,7 @@
             <option value="refunded" @selected($filters['status'] === 'refunded')>Đã hoàn tiền</option>
             <option value="open" @selected($filters['status'] === 'open')>Đang mở</option>
             <option value="cancelled" @selected($filters['status'] === 'cancelled')>Đã hủy</option>
+            <option value="merged" @selected($filters['status'] === 'merged')>Đã gộp đơn</option>
         </select>
         <select name="type" class="sh-select" aria-label="Loại đơn">
             <option value="">Mọi loại</option>
@@ -159,6 +160,7 @@
                                 'refunded' => 'refunded',
                                 'cancelled' => 'cancelled',
                                 'pending' => 'pending',
+                                'merged' => 'cancelled',
                                 default => 'draft',
                             };
                         @endphp
@@ -167,6 +169,26 @@
                                 <span class="sh-row-code">{{ $order->code }}</span>
                                 @if ((float) ($order->item_qty ?? 0) > 0)
                                     <span class="sh-row-role">{{ rtrim(rtrim(number_format((float) $order->item_qty, 2, ',', '.'), '0'), ',') }} món</span>
+                                @endif
+                                @if ($order->split_from_order_id)
+                                    <span class="sh-row-role" title="Đơn được tách ra từ đơn khác">
+                                        <i class="bi bi-scissors"></i> tách từ
+                                        @if ($order->splitParent)
+                                            <a href="{{ route('order.history', ['preset' => 'all', 'q' => $order->splitParent->code]) }}">{{ $order->splitParent->code }}</a>
+                                        @else
+                                            #{{ $order->split_from_order_id }}
+                                        @endif
+                                    </span>
+                                @endif
+                                @if ($order->merged_into_order_id)
+                                    <span class="sh-row-role" title="Đơn đã được gộp vào đơn khác">
+                                        <i class="bi bi-intersect"></i> gộp vào
+                                        @if ($order->mergedInto)
+                                            <a href="{{ route('order.history', ['preset' => 'all', 'q' => $order->mergedInto->code]) }}">{{ $order->mergedInto->code }}</a>
+                                        @else
+                                            #{{ $order->merged_into_order_id }}
+                                        @endif
+                                    </span>
                                 @endif
                             </td>
                             <td>

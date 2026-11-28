@@ -21,6 +21,7 @@ Route::middleware('auth')->prefix('pos')->name('order.')->group(function () {
 
     Route::get('orders', [OrderHistoryController::class, 'index'])->name('history');
     Route::post('orders/{order}/share', [OrderHistoryController::class, 'share'])->name('share');
+    Route::post('stale-orders/close', [PosController::class, 'closeStaleOrders'])->name('stale.close');
 
     Route::get('orders/{order}', [PosController::class, 'edit'])->name('edit');
     Route::get('orders/{order}/receipt', [ReceiptController::class, 'show'])->name('receipt');
@@ -41,6 +42,9 @@ Route::middleware('auth')->prefix('pos')->name('order.')->group(function () {
         Route::delete('promotions', [OrderController::class, 'removePromotion'])->name('promotion.remove');
         Route::post('note', [OrderController::class, 'updateNote'])->name('note');
         Route::post('transfer-table', [OrderController::class, 'transferTable'])->name('transfer');
+        Route::post('split', [OrderController::class, 'split'])->name('split');
+        Route::post('merge', [OrderController::class, 'merge'])->name('merge');
+        Route::post('undo-merge', [OrderController::class, 'undoMerge'])->name('merge.undo');
         Route::post('confirm', [OrderController::class, 'confirm'])->name('confirm');
         Route::get('kitchen-ticket', [KitchenController::class, 'ticket'])->name('kitchen.ticket');
         Route::get('labels', [KitchenController::class, 'labels'])->name('labels');

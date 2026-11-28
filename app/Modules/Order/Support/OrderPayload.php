@@ -13,7 +13,7 @@ class OrderPayload
      */
     public static function make(Order $order): array
     {
-        $order->loadMissing(['items.modifiers', 'table.area']);
+        $order->loadMissing(['items.modifiers', 'table.area', 'splitParent', 'mergedInto']);
 
         return [
             'id' => $order->id,
@@ -30,6 +30,10 @@ class OrderPayload
             'is_qr' => $order->isQrOrder(),
             'status' => $order->status,
             'status_label' => $order->status_label,
+            'split_from_order_id' => $order->split_from_order_id,
+            'split_from_code' => $order->splitParent?->code,
+            'merged_into_order_id' => $order->merged_into_order_id,
+            'merged_into_code' => $order->mergedInto?->code,
             'table' => $order->table ? [
                 'id' => $order->table->id,
                 'code' => $order->table->table_code,
