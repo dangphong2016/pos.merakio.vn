@@ -9,6 +9,7 @@
     <link rel="manifest" href="{{ asset('manifest.json') }}?v={{ filemtime(public_path('manifest.json')) }}">
     <meta name="theme-color" content="#7a4a2f">
     <meta name="application-name" content="POS Siêu Thị Trà Sữa">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="POS Trà Sữa">

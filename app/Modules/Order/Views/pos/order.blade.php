@@ -702,7 +702,7 @@
                             </template>
                         </div>
                         <div class="form-text" x-show="order.loyalty?.customer" x-cloak
-                             x-text="'Đang gắn: ' + order.loyalty.customer.name + ' · ' + order.loyalty.customer.points_balance + ' điểm'"></div>
+                             x-text="'Đang gắn: ' + (order.loyalty?.customer?.name || '') + ' · ' + (order.loyalty?.customer?.points_balance ?? 0) + ' điểm'"></div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Tên khách</label>
@@ -739,16 +739,16 @@
                         <div>
                             <div class="loyalty-card">
                                 <div class="loyalty-card__head">
-                                    <span class="loyalty-card__name" x-text="order.loyalty.customer.name"></span>
+                                    <span class="loyalty-card__name" x-text="order.loyalty?.customer?.name"></span>
                                     <span class="loyalty-card__tier"
-                                          :style="'background:' + (order.loyalty.customer.tier_color || '#6b7280') + '1a;color:' + (order.loyalty.customer.tier_color || '#6b7280')">
-                                        <i class="bi" :class="order.loyalty.customer.tier_icon"></i>
-                                        <span x-text="order.loyalty.customer.tier_label"></span>
+                                          :style="'background:' + (order.loyalty?.customer?.tier_color || '#6b7280') + '1a;color:' + (order.loyalty?.customer?.tier_color || '#6b7280')">
+                                        <i class="bi" :class="order.loyalty?.customer?.tier_icon"></i>
+                                        <span x-text="order.loyalty?.customer?.tier_label"></span>
                                     </span>
                                 </div>
                                 <div class="loyalty-card__points">
-                                    <strong x-text="order.loyalty.customer.points_balance"></strong> điểm
-                                    <span class="text-muted" x-text="'· ' + order.loyalty.customer.points_value_text"></span>
+                                    <strong x-text="order.loyalty?.customer?.points_balance"></strong> điểm
+                                    <span class="text-muted" x-text="'· ' + (order.loyalty?.customer?.points_value_text || '')"></span>
                                 </div>
                             </div>
                             <label class="form-label">Số điểm muốn dùng</label>
