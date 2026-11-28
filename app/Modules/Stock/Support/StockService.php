@@ -204,7 +204,11 @@ final class StockService
      * liệu theo công thức. Không chặn bán khi thiếu tồn — chỉ ghi nhận để cảnh
      * báo, tránh làm gián đoạn quầy.
      */
-    public static function deductForOrder(Order $order): void
+    /**
+     * @return array<int, array{label: string, unit: string, state: string, before: float, after: float}>
+     *         Các mặt hàng vừa chạm ngưỡng / hết hàng do đơn này.
+     */
+    public static function deductForOrder(Order $order): array
     {
         $already = StockMovement::query()
             ->where('source', StockMovement::SOURCE_SALE)
@@ -213,12 +217,14 @@ final class StockService
             ->exists();
 
         if ($already) {
-            return;
+            return [];
         }
 
         $order->loadMissing(['items.product', 'items.variant.recipes.ingredient']);
 
-        DB::transaction(function () use ($order) {
+        return DB::transaction(function () use ($order) {
+            $affected = [];
+
             foreach ($order->items as $item) {
                 $quantity = (float) $item->quantity;
 
@@ -234,7 +240,7 @@ final class StockService
 
                 if ($product->isDirect()) {
                     $line = self::productLine($product->id, $quantity, 0.0, null, true);
-                    self::applyOutgoing($line, [
+                    $movement = self::applyOutgoing($line, [
                         'source' => StockMovement::SOURCE_SALE,
                         'source_type' => 'Order',
                         'source_id' => $order->id,
@@ -242,6 +248,14 @@ final class StockService
                         'note' => 'Bán hàng đơn '.$order->code,
                         'created_by' => auth()->id(),
                     ], false);
+
+                    $affected[] = self::lowStockAlert(
+                        $product->name,
+                        'phần',
+                        (float) $movement->balance_after + (float) $movement->quantity,
+                        (float) $movement->balance_after,
+                        (float) $product->low_stock_threshold,
+                    );
 
                     continue;
                 }
@@ -271,7 +285,7 @@ final class StockService
                         false,
                     );
 
-                    self::applyOutgoing($line, [
+                    $movement = self::applyOutgoing($line, [
                         'source' => StockMovement::SOURCE_SALE,
                         'source_type' => 'Order',
                         'source_id' => $order->id,
@@ -279,9 +293,35 @@ final class StockService
                         'note' => 'Bán hàng đơn '.$order->code.' — '.$item->name,
                         'created_by' => auth()->id(),
                     ], false);
+
+                    $affected[] = self::lowStockAlert(
+                        (string) $recipe->ingredient->name,
+                        (string) $recipe->ingredient->unitSymbol,
+                        (float) $movement->balance_after + (float) $movement->quantity,
+                        (float) $movement->balance_after,
+                        (float) $recipe->ingredient->low_stock_threshold,
+                    );
                 }
             }
+
+            return array_values(array_filter($affected));
         });
+    }
+
+    /**
+     * @return array{label: string, unit: string, state: string, before: float, after: float}|null
+     */
+    private static function lowStockAlert(string $label, string $unit, float $before, float $after, float $threshold): ?array
+    {
+        if ($after <= 0 && $before > 0) {
+            return ['label' => $label, 'unit' => $unit, 'state' => 'out', 'before' => $before, 'after' => $after];
+        }
+
+        if ($threshold > 0 && $before > $threshold && $after <= $threshold) {
+            return ['label' => $label, 'unit' => $unit, 'state' => 'low', 'before' => $before, 'after' => $after];
+        }
+
+        return null;
     }
 
     /**

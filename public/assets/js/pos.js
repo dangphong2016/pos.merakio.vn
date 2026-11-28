@@ -2086,6 +2086,9 @@
                     this.paidResult = result;
                     checkoutSound.play();
                     toast('Thanh toán thành công. Tiền thừa: ' + result.change_text);
+                    if (result.stock_warning) {
+                        setTimeout(() => toast(result.stock_warning, 'warn'), 500);
+                    }
                 } catch (error) {
                     toast(error.message, 'error');
                 } finally {

@@ -13,6 +13,7 @@ use App\Modules\Order\Models\OrderItem;
 use App\Modules\Order\Models\ProductVariant;
 use App\Modules\Order\Support\BoardBroadcaster;
 use App\Modules\Order\Support\ModifierSelection;
+use App\Modules\Stock\Support\StockAlertService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -133,6 +134,10 @@ class PublicMenuController extends Controller
                 }
             }
 
+            // Giữ kho mềm: chặn khách gọi vượt phần khả dụng còn lại
+            // (tồn thực - lượng đang giữ bởi các đơn chưa thanh toán khác).
+            $this->assertStockAvailable($prepared, (int) $order->id);
+
             $added = 0;
 
             foreach ($prepared as $line) {
@@ -221,6 +226,45 @@ class PublicMenuController extends Controller
         return redirect()
             ->route('dining.menu.show', ['token' => $token])
             ->with('order_sent', $payload);
+    }
+
+    /**
+     * Kiểm tra đủ nguyên liệu cho cả đơn gửi lên, tính cả các đơn đang mở khác.
+     *
+     * @param  array<int, array<string, mixed>>  $prepared
+     */
+    private function assertStockAvailable(array $prepared, ?int $excludeOrderId): void
+    {
+        $reserved = StockAlertService::reservedMap($excludeOrderId);
+        $usage = ['ingredient' => [], 'product' => []];
+
+        foreach ($prepared as $line) {
+            /** @var ProductVariant $variant */
+            $variant = $line['variant'];
+            $need = StockAlertService::requirementsForVariant($variant, (float) $line['quantity']);
+
+            foreach (['ingredient', 'product'] as $type) {
+                foreach ($need[$type] as $id => $quantity) {
+                    $id = (int) $id;
+                    $stock = StockAlertService::stockOf($type, $id);
+                    $held = (float) ($reserved[$type][$id] ?? 0) + (float) ($usage[$type][$id] ?? 0);
+                    $available = $stock - $held;
+
+                    if ($available + 0.0001 < $quantity) {
+                        $itemName = $this->itemName($variant);
+                        $ingredientName = StockAlertService::nameOf($type, $id);
+                        $unit = StockAlertService::unitOf($type, $id);
+                        $left = \App\Modules\Ingredient\Models\Ingredient::formatQuantity(max(0, $available), 4);
+
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'items' => 'Món '.$itemName.' tạm hết: '.$ingredientName.' chỉ còn '.$left.' '.$unit.' khả dụng.',
+                        ]);
+                    }
+
+                    $usage[$type][$id] = ($usage[$type][$id] ?? 0) + $quantity;
+                }
+            }
+        }
     }
 
     private function resolveTable(string $token): DiningTable

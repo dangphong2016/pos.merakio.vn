@@ -10,6 +10,15 @@
 @php
     $navUser = auth()->user();
 
+    // Cảnh báo tồn kho dùng chung cho mọi vai trò: số mặt hàng đã hết + sắp hết
+    // (tính trên khả dụng = tồn thực - lượng đang giữ bởi đơn chưa thanh toán).
+    $stockAlertCounts = $navUser
+        ? \App\Modules\Stock\Support\StockAlertService::counts()
+        : ['out' => 0, 'low' => 0];
+    $stockBadge = ($stockAlertCounts['out'] + $stockAlertCounts['low']) > 0
+        ? (string) ($stockAlertCounts['out'] + $stockAlertCounts['low'])
+        : null;
+
     $navMenu = [
         [
             'title' => 'Bán hàng',
@@ -150,12 +159,21 @@
             'icon' => 'bi-boxes',
             'items' => [
                 [
+                    'label' => 'Tồn kho nhanh',
+                    'icon' => 'bi-speedometer2',
+                    'route' => 'stock.overview',
+                    'desc' => 'Chỉ đọc: tồn, đang giữ, khả dụng',
+                    'match' => 'stock.overview',
+                    'badge' => $stockBadge,
+                ],
+                [
                     'label' => 'Tồn kho & điều chỉnh',
                     'icon' => 'bi-clipboard-check',
                     'route' => 'admin.stock.inventory',
                     'desc' => 'Tồn nguyên liệu và sản phẩm direct',
                     'match' => 'admin.stock.inventory',
                     'can' => 'admin',
+                    'badge' => $stockBadge,
                 ],
                 [
                     'label' => 'Nhập kho',

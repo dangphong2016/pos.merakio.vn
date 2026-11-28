@@ -43,6 +43,7 @@ class PosController extends Controller
             'serverTime' => now()->toIso8601String(),
             'activeShift' => Shift::activeFor(auth()->id()),
             'takeawayChannels' => Order::channels(Order::TAKEAWAY_CHANNELS),
+            'stockAlerts' => \App\Modules\Stock\Support\StockAlertService::counts(),
         ]);
     }
 

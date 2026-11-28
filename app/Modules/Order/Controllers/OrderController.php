@@ -635,7 +635,9 @@ class OrderController extends Controller
         // Kiểm tra tiền khách đưa được thực hiện trong transaction, sau khi
         // đã tính lại tổng tiền và khuyến mãi.
 
-        DB::transaction(function () use ($order, $data) {
+        $stockAlerts = [];
+
+        DB::transaction(function () use ($order, $data, &$stockAlerts) {
             // Khóa đơn và tính lại từ dòng món trước khi thu tiền: nếu một request
             // trước đó lỗi giữa chừng, tổng tiền có thể còn cũ.
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
@@ -684,7 +686,7 @@ class OrderController extends Controller
 
             // Trừ kho: direct trừ sản phẩm, recipe trừ nguyên liệu theo công thức.
             // Không chặn thanh toán khi thiếu tồn — chỉ ghi nhật ký để cảnh báo.
-            StockService::deductForOrder($order);
+            $stockAlerts = StockService::deductForOrder($order);
 
             // Chốt điểm thân thiết: trừ điểm đã dùng, cộng điểm của đơn này,
             // cập nhật tổng chi tiêu và hạng thành viên.
@@ -718,6 +720,7 @@ class OrderController extends Controller
             'change_text' => vnd($order->change_amount),
             'receipt' => route('order.receipt', ['order' => $order, 'auto' => 1]),
             'redirect' => route('order.pos'),
+            'stock_warning' => $this->stockWarningText($stockAlerts),
         ]);
     }
 
@@ -1390,5 +1393,29 @@ class OrderController extends Controller
         if (! $stillOpen) {
             $order->table?->update(['status' => 'available']);
         }
+    }
+
+    /**
+     * Câu cảnh báo trả về cho quầy sau khi trừ kho: chỉ nêu các mặt hàng vừa
+     * chạm ngưỡng hoặc hết hàng, tối đa 3 dòng để toast không bị quá dài.
+     *
+     * @param  array<int, array{label: string, unit: string, state: string, before: float, after: float}>  $alerts
+     */
+    private function stockWarningText(array $alerts): ?string
+    {
+        if ($alerts === []) {
+            return null;
+        }
+
+        $parts = [];
+
+        foreach (array_slice($alerts, 0, 3) as $alert) {
+            $quantity = \App\Modules\Ingredient\Models\Ingredient::formatQuantity($alert['after'], 4);
+            $parts[] = $alert['label'].' ('.($alert['state'] === 'out' ? 'hết' : 'còn '.$quantity.' '.$alert['unit']).')';
+        }
+
+        $more = count($alerts) > 3 ? ' và '.(count($alerts) - 3).' mặt hàng khác' : '';
+
+        return 'Đã trừ kho. Cần nhập thêm: '.implode(', ', $parts).$more.'.';
     }
 }

@@ -50,6 +50,9 @@ class RestrictKitchenDevice
         }
 
         return str_starts_with($name, 'profile.')
-            || str_starts_with($name, 'order.kitchen.');
+            || str_starts_with($name, 'order.kitchen.')
+            // Trang tồn kho nhanh chỉ đọc, không có giá/doanh thu: cho bếp xem
+            // để biết còn nguyên liệu hay không. Trang quản trị kho vẫn khóa admin.
+            || $name === 'stock.overview';
     }
 }

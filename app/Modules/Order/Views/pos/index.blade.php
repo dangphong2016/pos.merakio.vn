@@ -58,6 +58,24 @@
         </div>
     @endif
 
+    @php
+        $stockProblems = (int) ($stockAlerts['out'] ?? 0) + (int) ($stockAlerts['low'] ?? 0);
+    @endphp
+    @if ($stockProblems > 0)
+        <div class="alert alert-warning py-2 px-3 mb-3 d-flex align-items-center gap-2 flex-wrap" style="border-radius:12px;font-size:14px">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            <span>
+                <strong>{{ $stockProblems }} mặt hàng sắp hết / đã hết</strong>
+                @if (($stockAlerts['held'] ?? 0) > 0)
+                    — {{ $stockAlerts['held'] }} mặt hàng đang bị giữ bởi đơn chưa thanh toán.
+                @endif
+            </span>
+            <a class="btn btn-sm btn-soft ms-auto" href="{{ route('stock.overview') }}">
+                <i class="bi bi-speedometer2 me-1"></i> Xem tồn kho nhanh
+            </a>
+        </div>
+    @endif
+
     @if (session('info'))
         <div class="alert alert-info py-2 px-3 mb-3" style="border-radius:12px;font-size:14px">{{ session('info') }}</div>
     @endif

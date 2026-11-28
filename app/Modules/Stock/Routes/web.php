@@ -4,8 +4,20 @@ use App\Modules\Stock\Controllers\InventoryController;
 use App\Modules\Stock\Controllers\IssueController;
 use App\Modules\Stock\Controllers\MovementController;
 use App\Modules\Stock\Controllers\ReceiptController;
+use App\Modules\Stock\Controllers\StockOverviewController;
 use App\Modules\Stock\Controllers\SupplierController;
 use Illuminate\Support\Facades\Route;
+
+/*
+ * Tồn kho nhanh - chỉ đọc, mọi tài khoản đã đăng nhập đều xem được.
+ * Không có thao tác ghi: nhập/xuất/điều chỉnh vẫn nằm trong nhóm admin bên dưới.
+ */
+Route::middleware(['auth'])
+    ->prefix('stock')
+    ->name('stock.')
+    ->group(function () {
+        Route::get('/', [StockOverviewController::class, 'index'])->name('overview');
+    });
 
 /*
  * Quản lý kho: tồn kho, phiếu nhập, phiếu xuất và nhật ký biến động.
