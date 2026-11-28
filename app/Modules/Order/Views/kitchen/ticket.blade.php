@@ -1,6 +1,11 @@
 @php
     $width = (int) config('pos.receipt_width_mm', 80);
     $qty = fn ($value) => rtrim(rtrim(number_format((float) $value, 2, ',', '.'), '0'), ',');
+
+    // Logo/tên cửa hàng lấy từ module Cấu hình để phiếu bếp dùng đúng thông tin mới.
+    $storeName = setting('store_name', config('pos.store_name', 'Siêu Thị Trà Sữa'));
+    $showLogo = setting_bool('receipt_show_logo', true);
+    $logoUrl = $showLogo ? setting_image_url('store_logo') : null;
 @endphp
 <!DOCTYPE html>
 <html lang="vi">
@@ -19,6 +24,7 @@
         .ticket { width: {{ $width }}mm; margin: 14px auto; padding: 4mm; background: #fff; box-shadow: 0 6px 24px rgba(0,0,0,.16); }
         .t-head { text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 6px; }
         .t-shop { font-size: 15px; font-weight: 800; letter-spacing: .3px; }
+        .t-logo-img { display: block; max-width: 34mm; max-height: 20mm; width: auto; height: auto; margin: 0 auto 4px; }
         .t-kind { font-size: 21px; font-weight: 900; letter-spacing: 1px; margin-top: 6px; }
         .t-meta { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1.5px dashed #000; font-size: 12.5px; }
         .t-meta strong { font-size: 14px; }
@@ -40,7 +46,10 @@
 <body>
 <div class="ticket">
     <div class="t-head">
-        <div class="t-shop">{{ config('pos.store_name', 'Siêu Thị Trà Sữa') }}</div>
+        @if ($logoUrl)
+            <img class="t-logo-img" src="{{ $logoUrl }}" alt="{{ $storeName }}">
+        @endif
+        <div class="t-shop">{{ $storeName }}</div>
         <div class="t-kind">PHIẾU BẾP</div>
     </div>
 

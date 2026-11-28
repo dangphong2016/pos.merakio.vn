@@ -8,6 +8,17 @@
         default => '—',
     };
     $qty = fn ($value) => rtrim(rtrim(number_format((float) $value, 2, ',', '.'), '0'), ',');
+
+    // Lấy thông tin cửa hàng từ module Cấu hình (settings) để hoá đơn in đúng logo/tên mới.
+    $storeName = setting('store_name', config('pos.store_name', 'Siêu Thị Trà Sữa'));
+    $storeAddress = setting('store_address', config('pos.store_address'));
+    $storePhone = setting('store_phone', config('pos.store_phone'));
+    $storeTaxCode = setting('store_tax_code');
+    $receiptHeader = setting('receipt_header');
+    $receiptFooter = setting('receipt_footer', config('pos.receipt_footer', 'Cảm ơn quý khách và hẹn gặp lại!'));
+    $showLogo = setting_bool('receipt_show_logo', true);
+    $logoUrl = $showLogo ? setting_image_url('store_logo') : null;
+    $showTaxCode = setting_bool('receipt_show_tax_code', false);
 @endphp
 <!DOCTYPE html>
 <html lang="vi">
@@ -58,6 +69,15 @@
         }
 
         .r-logo svg { width: 22px; height: 22px; }
+
+        .r-logo-img {
+            display: block;
+            max-width: 34mm;
+            max-height: 20mm;
+            width: auto;
+            height: auto;
+            margin: 0 auto 4px;
+        }
 
         .r-shop {
             font-size: 15px;
@@ -265,19 +285,29 @@
 
     <div class="receipt" id="receipt">
         <div class="r-head">
-            <div class="r-logo" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8z"/>
-                    <path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17"/>
-                    <path d="M7 4.5c.6-.8.6-1.2 0-2M11 4.5c.6-.8.6-1.2 0-2"/>
-                </svg>
-            </div>
-            <div class="r-shop">{{ config('pos.store_name', 'Siêu Thị Trà Sữa') }}</div>
-            @if (config('pos.store_address'))
-                <div class="r-sub">{{ config('pos.store_address') }}</div>
+            @if ($logoUrl)
+                <img class="r-logo-img" src="{{ $logoUrl }}" alt="{{ $storeName }}">
+            @elseif ($showLogo)
+                <div class="r-logo" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8z"/>
+                        <path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17"/>
+                        <path d="M7 4.5c.6-.8.6-1.2 0-2M11 4.5c.6-.8.6-1.2 0-2"/>
+                    </svg>
+                </div>
             @endif
-            @if (config('pos.store_phone'))
-                <div class="r-sub">ĐT: {{ config('pos.store_phone') }}</div>
+            <div class="r-shop">{{ $storeName }}</div>
+            @if ($receiptHeader)
+                <div class="r-sub">{{ $receiptHeader }}</div>
+            @endif
+            @if ($storeAddress)
+                <div class="r-sub">{{ $storeAddress }}</div>
+            @endif
+            @if ($storePhone)
+                <div class="r-sub">ĐT: {{ $storePhone }}</div>
+            @endif
+            @if ($showTaxCode && $storeTaxCode)
+                <div class="r-sub">MST: {{ $storeTaxCode }}</div>
             @endif
         </div>
 
@@ -382,7 +412,7 @@
             <div class="r-sep"></div>
         @endif
 
-        <div class="r-thanks">{{ config('pos.receipt_footer', 'Cảm ơn quý khách và hẹn gặp lại!') }}</div>
+        <div class="r-thanks">{{ $receiptFooter }}</div>
         <div class="r-foot">In lúc {{ now()->format('H:i d/m/Y') }}</div>
         <div class="r-code">{{ $order->code }}</div>
     </div>

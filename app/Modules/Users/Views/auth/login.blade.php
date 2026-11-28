@@ -4,8 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Đăng nhập · {{ config('app.name') }}</title>
-    <link rel="icon" href="{{ asset('favicon.ico') }}?v={{ filemtime(public_path('favicon.ico')) }}" sizes="any">
-    <link rel="apple-touch-icon" href="{{ asset('favicon.ico') }}">
+    @php($faviconUrl = setting_image_url('store_logo') ?: asset('favicon.ico').'?v='.filemtime(public_path('favicon.ico')))
+    <link rel="icon" href="{{ $faviconUrl }}" sizes="any">
+    <link rel="apple-touch-icon" href="{{ $faviconUrl }}">
     <link rel="stylesheet" href="{{ asset('assets/css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/bootstrap-icons.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/pos.css') }}">

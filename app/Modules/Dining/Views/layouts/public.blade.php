@@ -6,7 +6,8 @@
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#8b5e34">
     <title>@yield('title', 'Gọi món')</title>
-    <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
+    @php($faviconUrl = setting_image_url('store_logo') ?: asset('favicon.ico'))
+    <link rel="icon" href="{{ $faviconUrl }}" sizes="any">
     <link rel="stylesheet" href="{{ asset('assets/css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/bootstrap-icons.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/menu.css') }}?v={{ filemtime(public_path('assets/css/menu.css')) }}">
