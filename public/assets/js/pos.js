@@ -16,8 +16,12 @@
         const stack = document.getElementById('toastStack');
         if (!stack) return;
         const el = document.createElement('div');
-        el.className = 'pos-toast' + (type === 'error' ? ' pos-toast--error' : '');
-        el.innerHTML = '<i class="bi ' + (type === 'error' ? 'bi-exclamation-circle' : 'bi-check2-circle') + '"></i><span></span>';
+        const icon = type === 'error' ? 'bi-exclamation-circle'
+            : type === 'warn' ? 'bi-cloud-slash' : 'bi-check2-circle';
+        el.className = 'pos-toast'
+            + (type === 'error' ? ' pos-toast--error' : '')
+            + (type === 'warn' ? ' pos-toast--warn' : '');
+        el.innerHTML = '<i class="bi ' + icon + '"></i><span></span>';
         el.querySelector('span').textContent = message;
         stack.appendChild(el);
         setTimeout(() => {
@@ -25,7 +29,7 @@
             el.style.opacity = '0';
             el.style.transform = 'translateY(6px)';
             setTimeout(() => el.remove(), 220);
-        }, 2600);
+        }, type === 'warn' ? 4200 : 2600);
     }
 
     /**
@@ -92,8 +96,62 @@
         };
     })();
 
-    async function api(method, url, body) {
+    /**
+     * Day thao tac ghi vao hang doi IndexedDB khi mat mang.
+     * Tra ve null neu khong the xep hang (trinh duyet khong ho tro).
+     */
+    async function enqueueOfflineAction(method, url, body, options) {
+        if (!window.POSQueue) return null;
+
+        let result;
+        try {
+            result = await window.POSQueue.enqueue({
+                op: options.op,
+                label: options.label,
+                method,
+                url,
+                body,
+                orderId: options.orderId,
+                targetItemId: options.targetItemId,
+                userId: window.POS && window.POS.user ? window.POS.user.id : null,
+            });
+        } catch (error) {
+            return null;
+        }
+
+        if (result && typeof options.apply === 'function') {
+            try {
+                options.apply(result);
+            } catch (error) {
+                // Loi giao dien khong duoc lam mat ban ghi da xep hang.
+            }
+        }
+
+        return result;
+    }
+
+    function queuedError(options) {
+        const error = new Error(options && options.queuedMessage
+            ? options.queuedMessage
+            : 'Mất mạng - thao tác đã được lưu tạm và sẽ tự đồng bộ khi có Wi-Fi.');
+        error.queued = true;
+        return error;
+    }
+
+    async function api(method, url, body, options) {
+        const httpMethod = String(method || 'GET').toUpperCase();
+        const canQueue = httpMethod !== 'GET'
+            && httpMethod !== 'HEAD'
+            && options
+            && options.op
+            && window.POSQueue
+            && window.POSQueue.canQueue(httpMethod);
+
         if (navigator.onLine === false) {
+            if (canQueue) {
+                const queued = await enqueueOfflineAction(httpMethod, url, body, options);
+                if (queued) throw queuedError(options);
+            }
             throw new Error('Mất kết nối mạng. Kiểm tra Wi-Fi/Internet rồi thử lại.');
         }
 
@@ -103,7 +161,7 @@
         let response;
         try {
             response = await fetch(url, {
-                method: String(method || 'GET').toUpperCase(),
+                method: httpMethod,
                 headers: {
                     'Accept': 'application/json',
                     'Content-Type': 'application/json',
@@ -115,6 +173,10 @@
             });
         } catch (error) {
             // fetch chỉ reject khi lỗi mạng (mất Wi-Fi, server không tới được).
+            if (canQueue) {
+                const queued = await enqueueOfflineAction(httpMethod, url, body, options);
+                if (queued) throw queuedError(options);
+            }
             throw new Error('Mất kết nối mạng hoặc máy chủ không phản hồi. Thao tác chưa được lưu, vui lòng thử lại.');
         }
 
@@ -537,6 +599,156 @@
                 }
 
                 this.bindShortcuts();
+                this.bindOfflineQueue();
+            },
+
+            /** Lắng nghe sự kiện đồng bộ hàng đợi để làm mới đơn hàng. */
+            bindOfflineQueue() {
+                if (this._queueBound) return;
+                this._queueBound = true;
+
+                document.addEventListener('pos-queue-synced', (event) => {
+                    const ids = (event.detail && event.detail.orderIds) || [];
+                    if (ids.map(Number).includes(Number(this.order && this.order.id))) {
+                        this.refreshOrder();
+                    }
+                });
+            },
+
+            async refreshOrder() {
+                if (!this.routes.data) return;
+                try {
+                    const result = await api('get', this.routes.data);
+                    if (result && result.id) {
+                        this.order = result;
+                        this.lastPayload = result;
+                    }
+                } catch (error) {
+                    // Vẫn đang mất mạng - sẽ làm mới ở lần đồng bộ sau.
+                }
+            },
+
+            /* -------------------------------------------- offline queue */
+
+            async pendingSyncCount() {
+                if (!window.POSQueue) return 0;
+                try {
+                    return await window.POSQueue.pendingCount();
+                } catch (error) {
+                    return 0;
+                }
+            },
+
+            /** Tính lại tạm tính/giảm giá/tổng theo danh sách món hiện tại. */
+            recalcTotals() {
+                const items = this.order.items || [];
+                const subtotal = items.reduce((sum, item) => sum + (Number(item.line_total) || 0), 0);
+                const promotion = Math.min(Math.max(0, Number(this.order.promotion_discount) || 0), subtotal);
+                const discount = Math.min(Math.max(0, Number(this.order.discount_amount) || 0), subtotal - promotion);
+                const total = subtotal - discount - promotion;
+
+                this.order.subtotal = subtotal;
+                this.order.discount_amount = discount;
+                this.order.promotion_discount = promotion;
+                this.order.total = total;
+                this.order.subtotal_text = money(subtotal);
+                this.order.discount_text = money(discount);
+                this.order.promotion_discount_text = money(promotion);
+                this.order.total_text = money(total);
+                this.order.item_count = items.length;
+                this.order.quantity_total = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+            },
+
+            /** Thông tin hiển thị cho món vừa thêm lúc offline. */
+            pendingAddInfo(product, variant, note) {
+                let name = (product && product.name) || 'Món';
+                const variantName = variant && variant.name;
+                if (variantName && variantName !== 'Ly' && variantName !== 'Lon 330ml') {
+                    name += ' - ' + variantName;
+                }
+
+                const modifiers = [];
+                ((product && product.modifier_groups) || []).forEach((group) => {
+                    const selected = this.pickedModifiers[group.id] || [];
+                    ((group.modifiers) || []).forEach((modifier) => {
+                        if (selected.includes(modifier.id)) {
+                            modifiers.push({ name: modifier.name, price: Number(modifier.price) || 0 });
+                        }
+                    });
+                });
+
+                const modifierTotal = modifiers.reduce((sum, modifier) => sum + modifier.price, 0);
+
+                return {
+                    name,
+                    unitPrice: Number((variant && variant.price) || 0) + modifierTotal,
+                    quantity: 1,
+                    note: note || null,
+                    modifiers,
+                };
+            },
+
+            applyPendingAdd(record, info) {
+                const unitPrice = Number(info.unitPrice) || 0;
+                const quantity = Number(info.quantity) || 1;
+                const modifiers = info.modifiers || [];
+
+                const item = {
+                    id: record.localId,
+                    name: info.name,
+                    unit_price: unitPrice,
+                    unit_price_text: money(unitPrice),
+                    quantity,
+                    line_total: unitPrice * quantity,
+                    line_total_text: money(unitPrice * quantity),
+                    note: info.note || null,
+                    status: 'pending',
+                    status_label: 'Chờ đồng bộ',
+                    is_sent: false,
+                    pending: true,
+                    modifiers,
+                    modifiers_text: modifiers
+                        .map((modifier) => modifier.name + (modifier.price > 0 ? ' (+' + money(modifier.price) + ')' : ''))
+                        .join(', '),
+                };
+
+                this.order.items = [...(this.order.items || []), item];
+                this.recalcTotals();
+            },
+
+            applyPendingItemChange(targetId, patch) {
+                const item = (this.order.items || []).find((row) => row.id === targetId);
+                if (!item) return;
+
+                if (patch.quantity != null) {
+                    item.quantity = Number(patch.quantity) || 0;
+                    item.line_total = Number(item.unit_price) * item.quantity;
+                    item.line_total_text = money(item.line_total);
+                }
+
+                if (Object.prototype.hasOwnProperty.call(patch, 'note')) {
+                    item.note = patch.note || null;
+                }
+
+                this.recalcTotals();
+            },
+
+            applyPendingItemRemove(targetId) {
+                this.order.items = (this.order.items || []).filter((row) => row.id !== targetId);
+                this.recalcTotals();
+            },
+
+            afterQueuedAdd(result, info) {
+                if (!result || result.removed) return;
+
+                if (result.mergedAdd) {
+                    this.applyPendingItemChange(result.record.localId, { quantity: result.record.body.quantity });
+                    return;
+                }
+
+                if (result.merged && !result.record.localId) return;
+
+                this.applyPendingAdd(result.record, info);
             },
 
             /**
@@ -1421,7 +1633,7 @@
                 const groups = product.modifier_groups || [];
 
                 if (product.variants.length === 1 && !groups.length) {
-                    await this.addVariant(product.variants[0]);
+                    await this.addVariant(product.variants[0], product);
                     return;
                 }
 
@@ -1522,26 +1734,50 @@
                 );
 
                 if (missing) {
-                    toast('Vui lòng chọn “' + missing.name + '”.', 'error');
+                    toast('Vui lòng chọn "' + missing.name + '".', 'error');
                     return;
                 }
+
+                const info = this.pendingAddInfo(this.pickedProduct, variant, null);
 
                 const ok = await this.mutate('post', this.routes.items, {
                     product_variant_id: variant.id,
                     quantity: 1,
                     modifiers: this.selectedModifierIds(),
-                }, 'Đã thêm ' + (this.pickedProduct?.name || 'món'));
+                }, 'Đã thêm ' + (this.pickedProduct?.name || 'món'), {
+                    op: 'item.add',
+                    label: 'Thêm ' + (this.pickedProduct?.name || 'món'),
+                    apply: (result) => this.afterQueuedAdd(result, info),
+                });
 
                 if (ok) this.pickedProduct = null;
             },
 
-            async addVariant(variant) {
+            async addVariant(variant, product) {
+                const owner = product || this.findProductOfVariant(variant.id);
                 this.pickedProduct = null;
+
+                const info = this.pendingAddInfo(owner, variant, null);
+
                 await this.mutate('post', this.routes.items, {
                     product_variant_id: variant.id,
                     quantity: 1,
                     modifiers: [],
-                }, 'Đã thêm ' + variant.name);
+                }, 'Đã thêm ' + variant.name, {
+                    op: 'item.add',
+                    label: 'Thêm ' + ((owner && owner.name) || variant.name),
+                    apply: (result) => this.afterQueuedAdd(result, info),
+                });
+            },
+
+            findProductOfVariant(variantId) {
+                for (const category of this.catalog || []) {
+                    const found = (category.products || []).find((product) =>
+                        (product.variants || []).some((variant) => variant.id === variantId)
+                    );
+                    if (found) return found;
+                }
+                return null;
             },
 
             async adjust(item, delta) {
@@ -1555,7 +1791,18 @@
                     return;
                 }
 
-                await this.mutate('patch', this.routes.item.replace('__ID__', item.id), { quantity });
+                await this.mutate('patch', this.routes.item.replace('__ID__', item.id), { quantity }, null, {
+                    op: 'item.update',
+                    label: 'Sửa số lượng ' + item.name,
+                    targetItemId: item.id,
+                    apply: (result) => {
+                        if (result && result.removed) {
+                            this.applyPendingItemRemove(item.id);
+                            return;
+                        }
+                        this.applyPendingItemChange(item.id, { quantity });
+                    },
+                });
             },
 
             async removeItem(item) {
@@ -1563,7 +1810,12 @@
                 const index = items.findIndex((row) => row.id === item.id);
                 const fallback = items[index + 1] || items[index - 1] || null;
 
-                const ok = await this.mutate('delete', this.routes.itemDelete.replace('__ID__', item.id), null, 'Đã xóa món');
+                const ok = await this.mutate('delete', this.routes.itemDelete.replace('__ID__', item.id), null, 'Đã xóa món', {
+                    op: 'item.delete',
+                    label: 'Xóa ' + item.name,
+                    targetItemId: item.id,
+                    apply: () => this.applyPendingItemRemove(item.id),
+                });
 
                 if (ok && this.selectedItemId === item.id) {
                     this.selectedItemId = fallback ? fallback.id : null;
@@ -1573,7 +1825,18 @@
             async editItemNote(item) {
                 const note = window.prompt('Ghi chú cho món "' + item.name + '":', item.note || '');
                 if (note === null) return;
-                await this.mutate('patch', this.routes.item.replace('__ID__', item.id), { note: note || null });
+                await this.mutate('patch', this.routes.item.replace('__ID__', item.id), { note: note || null }, null, {
+                    op: 'item.update',
+                    label: 'Ghi chú ' + item.name,
+                    targetItemId: item.id,
+                    apply: (result) => {
+                        if (result && result.removed) {
+                            this.applyPendingItemRemove(item.id);
+                            return;
+                        }
+                        this.applyPendingItemChange(item.id, { note: note || null });
+                    },
+                });
             },
 
             async applyDiscount() {
@@ -1589,7 +1852,15 @@
                     'post',
                     this.routes.discount,
                     { discount_amount: amount, reason: reason || null },
-                    'Đã cập nhật giảm giá'
+                    'Đã cập nhật giảm giá',
+                    {
+                        op: 'order.discount',
+                        label: 'Giảm giá ' + money(amount),
+                        apply: () => {
+                            this.order.discount_amount = amount;
+                            this.recalcTotals();
+                        },
+                    }
                 );
 
                 if (ok) {
@@ -1599,7 +1870,15 @@
             },
 
             async saveNote() {
-                await this.mutate('post', this.routes.note, this.noteForm, 'Đã lưu thông tin đơn');
+                await this.mutate('post', this.routes.note, this.noteForm, 'Đã lưu thông tin đơn', {
+                    op: 'order.note',
+                    label: 'Lưu thông tin đơn',
+                    apply: () => {
+                        this.order.customer_name = this.noteForm.customer_name;
+                        this.order.customer_phone = this.noteForm.customer_phone;
+                        this.order.note = this.noteForm.note;
+                    },
+                });
                 this.noteOpen = false;
             },
 
@@ -1685,8 +1964,15 @@
                 }
             },
 
-            openPayment() {
+            async openPayment() {
                 if (!this.order.items.length) return;
+
+                const pending = await this.pendingSyncCount();
+                if (pending > 0) {
+                    toast('Còn ' + pending + ' thao tác chưa đồng bộ. Đợi đồng bộ xong mới thanh toán để tránh lệch tiền.', 'error');
+                    return;
+                }
+
                 if (this.checkoutBlocked) {
                     toast('Bạn chưa mở ca làm việc. Mở ca trước khi thu tiền để doanh thu được tính đúng ca.', 'error');
                     return;
@@ -1696,7 +1982,7 @@
                 this.paidResult = null;
                 this.paymentOpen = true;
 
-                // Sẵn sàng cho thu ngân: bôi đenô tiền khách đưa, gõ số rồi Enter/F2.
+                // Sẵn sàng cho thu ngân: bôi đen ô tiền khách đưa, gõ số rồi Enter/F2.
                 this.$nextTick(() => {
                     const input = this.$refs.paidInput;
                     if (!input) return;
@@ -1707,6 +1993,13 @@
 
             async submitPayment() {
                 if (this.paying) return;
+
+                const pending = await this.pendingSyncCount();
+                if (pending > 0) {
+                    toast('Còn ' + pending + ' thao tác chưa đồng bộ. Không thể thanh toán lúc này.', 'error');
+                    return;
+                }
+
                 this.paying = true;
                 try {
                     const result = await api('post', this.routes.checkout, {
@@ -1794,17 +2087,25 @@
                 }
             },
 
-            async mutate(method, url, body, successMessage) {
+            async mutate(method, url, body, successMessage, offline) {
                 if (this.busy) return false;
                 this.busy = true;
                 try {
-                    const result = await api(method, url, body);
+                    const queueOptions = offline
+                        ? Object.assign({ orderId: this.order && this.order.id }, offline)
+                        : undefined;
+
+                    const result = await api(method, url, body, queueOptions);
                     this.order = result;
                     this.lastPayload = result;
                     if (successMessage) toast(successMessage);
                     if (result.promotion_notice) toast(result.promotion_notice, 'error');
                     return true;
                 } catch (error) {
+                    if (error.queued) {
+                        toast(error.message, 'warn');
+                        return true;
+                    }
                     toast(error.message, 'error');
                     return false;
                 } finally {

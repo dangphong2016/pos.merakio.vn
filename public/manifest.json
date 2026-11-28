@@ -1,0 +1,43 @@
+{
+    "name": "POS Siêu Thị Trà Sữa",
+    "short_name": "POS Trà Sữa",
+    "description": "Màn hình bán hàng POS Siêu Thị Trà Sữa - chạy được khi Wi-Fi chập chờn.",
+    "lang": "vi-VN",
+    "dir": "ltr",
+    "start_url": "/pos",
+    "scope": "/",
+    "display": "standalone",
+    "display_override": ["window-controls-overlay", "standalone"],
+    "orientation": "landscape",
+    "background_color": "#f6f4f1",
+    "theme_color": "#7a4a2f",
+    "categories": ["business", "productivity"],
+    "icons": [
+        {
+            "src": "/assets/img/pwa-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/assets/img/pwa-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/assets/img/pwa-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ],
+    "shortcuts": [
+        {
+            "name": "Sơ đồ bàn",
+            "short_name": "Bàn",
+            "url": "/pos",
+            "icons": [{ "src": "/assets/img/pwa-192.png", "sizes": "192x192", "type": "image/png" }]
+        }
+    ]
+}

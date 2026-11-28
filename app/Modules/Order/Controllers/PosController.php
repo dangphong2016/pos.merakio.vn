@@ -12,6 +12,7 @@ use App\Modules\Order\Support\BoardBroadcaster;
 use App\Modules\Order\Support\BoardState;
 use App\Modules\Order\Support\OrderPayload;
 use App\Modules\Shift\Models\Shift;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -20,6 +21,15 @@ use Illuminate\View\View;
 
 class PosController extends Controller
 {
+    /** Tra ve CSRF token moi cho hang doi offline truoc khi gui lai thao tac. */
+    public function csrfToken(Request $request): JsonResponse
+    {
+        return response()->json([
+            'token' => csrf_token(),
+            'user' => $request->user()?->id,
+        ]);
+    }
+
     public function index(): View
     {
         $areas = BoardState::areas();

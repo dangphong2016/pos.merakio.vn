@@ -15,6 +15,7 @@ Route::get('bill/{order}', [ReceiptController::class, 'publicShow'])
 
 Route::middleware('auth')->prefix('pos')->name('order.')->group(function () {
     Route::get('/', [PosController::class, 'index'])->name('pos');
+    Route::get('csrf-token', [PosController::class, 'csrfToken'])->name('csrf');
 
     Route::get('tables/{table}/order', [PosController::class, 'openTable'])->name('table.open');
     Route::post('takeaway', [PosController::class, 'storeTakeaway'])->name('takeaway.store');

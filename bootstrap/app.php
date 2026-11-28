@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureStoreManager;
+use App\Http\Middleware\IdempotentRequest;
 use App\Http\Middleware\LogStaffActivity;
 use App\Http\Middleware\RestrictKitchenDevice;
 use Illuminate\Foundation\Application;
@@ -26,6 +27,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Safety net for the staff activity journal: catches any mutating
         // request that a controller did not instrument explicitly.
         $middleware->web(append: [
+            // Phải đứng trước LogStaffActivity: replay trong hàng đợi offline
+            // trả cache ngay, không ghi nhật ký hoạt động lần hai.
+            IdempotentRequest::class,
             RestrictKitchenDevice::class,
             LogStaffActivity::class,
         ]);

@@ -6,7 +6,13 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'POS') · {{ config('app.name') }}</title>
     <link rel="icon" href="{{ asset('favicon.ico') }}?v={{ filemtime(public_path('favicon.ico')) }}" sizes="any">
-    <link rel="apple-touch-icon" href="{{ asset('favicon.ico') }}">
+    <link rel="manifest" href="{{ asset('manifest.json') }}?v={{ filemtime(public_path('manifest.json')) }}">
+    <meta name="theme-color" content="#7a4a2f">
+    <meta name="application-name" content="POS Siêu Thị Trà Sữa">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="POS Trà Sữa">
+    <link rel="apple-touch-icon" href="{{ asset('assets/img/apple-touch-icon.png') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/bootstrap-icons.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/pos.css') }}?v={{ filemtime(public_path('assets/css/pos.css')) }}">
@@ -26,7 +32,48 @@
 <body>
     <div class="pos-offline-banner" id="posOfflineBanner" role="alert" aria-live="assertive" hidden>
         <i class="bi bi-wifi-off" aria-hidden="true"></i>
-        <span>Mất kết nối mạng — thao tác thêm món / thanh toán sẽ không được lưu. Kiểm tra Wi-Fi/Internet rồi thử lại.</span>
+        <span>Mất kết nối mạng — thêm món / sửa số lượng / ghi chú / giảm giá được lưu tạm trên máy và tự đồng bộ khi có Wi-Fi. Thanh toán và chuyển bàn cần mạng.</span>
+    </div>
+
+    <button class="pos-sync-pill" id="posSyncPill" type="button" hidden
+            title="Xem các thao tác đang chờ đồng bộ" aria-label="Hàng đợi đồng bộ offline">
+        <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+        <span class="pos-sync-pill__count" id="posSyncCount">0</span>
+        <span class="pos-sync-pill__text" id="posSyncText"> thao tác chờ đồng bộ</span>
+    </button>
+
+    <div class="modal fade" id="posQueueModal" tabindex="-1" aria-labelledby="posQueueTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title" id="posQueueTitle">
+                            <i class="bi bi-cloud-arrow-up me-1"></i> Thao tác chờ đồng bộ
+                        </h5>
+                        <div class="text-muted" style="font-size:13px">
+                            Thao tác lưu tạm trên máy khi mất Wi-Fi, tự gửi lại khi có mạng.
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="pos-queue__summary" id="posQueueSummary" hidden></div>
+                    <ul class="pos-queue__list" id="posQueueList"></ul>
+                    <div class="pos-queue__empty" id="posQueueEmpty" hidden>
+                        <i class="bi bi-check2-circle"></i>
+                        Không có thao tác nào đang chờ. Mọi thao tác đã được lưu lên máy chủ.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-soft text-danger" id="posQueueClearBtn">
+                        <i class="bi bi-trash3 me-1"></i> Xóa hàng đợi
+                    </button>
+                    <button type="button" class="btn btn-checkout" id="posQueueSyncBtn">
+                        <i class="bi bi-cloud-arrow-up me-1"></i> Đồng bộ ngay
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <header class="pos-topbar">
@@ -265,7 +312,7 @@
 
             window.addEventListener('offline', function () {
                 sync();
-                if (window.posToast) window.posToast('Mất kết nối mạng. Thao tác sẽ không được lưu.', 'error');
+                if (window.posToast) window.posToast('Mất kết nối mạng. Thao tác thêm món / sửa đơn được lưu tạm trên máy.', 'warn');
             });
 
             window.addEventListener('online', function () {
@@ -313,6 +360,34 @@
                     if (dd) dd.hide();
                 }
             });
+        })();
+    </script>
+    <script src="{{ asset('assets/js/offline-queue.js') }}?v={{ filemtime(public_path('assets/js/offline-queue.js')) }}"></script>
+    <script>
+        (function () {
+            if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('{{ asset('sw.js') }}', { scope: '/' })
+                    .then(function (registration) {
+                        // Kiem tra ban moi moi khi mo man hinh POS.
+                        registration.update().catch(function () {});
+                    })
+                    .catch(function () {
+                        // Khong chan POS neu trinh duyet tu choi service worker.
+                    });
+            });
+
+            // Dang xuat: xoa cac trang POS da cache tren may.
+            document.addEventListener('submit', function (event) {
+                var form = event.target;
+                if (!form || form.tagName !== 'FORM') return;
+                var action = form.getAttribute('action') || '';
+                if (action.indexOf('/auth/logout') === -1) return;
+                if (navigator.serviceWorker.controller) {
+                    navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_PAGES' });
+                }
+            }, true);
         })();
     </script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>

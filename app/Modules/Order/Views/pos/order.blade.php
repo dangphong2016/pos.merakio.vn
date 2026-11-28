@@ -166,7 +166,12 @@
                      @click="selectItem(item.id)">
                     <div class="cart-item__avatar" x-text="initials(item.name)"></div>
                     <div class="cart-item__main">
-                        <div class="cart-item__name" x-text="item.name"></div>
+                        <div class="cart-item__name">
+                            <span x-text="item.name"></span>
+                            <span class="pos-pending-chip" x-show="item.pending" x-cloak>
+                                <i class="bi bi-cloud-arrow-up"></i> Chờ đồng bộ
+                            </span>
+                        </div>
                         <div class="cart-item__mods" x-show="item.modifiers_text" x-text="item.modifiers_text"></div>
                         <div class="cart-item__price" x-text="item.unit_price_text + ' / phần'"></div>
                         <div class="d-flex align-items-center gap-2 mt-1">
