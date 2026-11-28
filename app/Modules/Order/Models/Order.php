@@ -138,10 +138,11 @@ class Order extends Model
 
     protected $fillable = [
         'code', 'type', 'source', 'channel', 'channel_type', 'dining_table_id', 'status',
-        'subtotal', 'discount_amount', 'promotion_discount', 'total',
+        'subtotal', 'discount_amount', 'promotion_discount', 'points_discount', 'total',
         'promotion_id', 'promotion_code', 'promotion_name',
         'split_from_order_id', 'merged_into_order_id',
-        'customer_name', 'customer_phone', 'note',
+        'customer_id', 'customer_name', 'customer_phone', 'note',
+        'points_redeemed', 'points_earned', 'loyalty_settled_at',
         'payment_method', 'paid_amount', 'change_amount',
         'refund_status', 'refunded_amount', 'refunded_at', 'refunded_by',
         'created_by', 'shift_id', 'checked_out_at',
@@ -205,10 +206,14 @@ class Order extends Model
             'subtotal' => 'decimal:2',
             'discount_amount' => 'decimal:2',
             'promotion_discount' => 'decimal:2',
+            'points_discount' => 'decimal:2',
             'total' => 'decimal:2',
             'refunded_amount' => 'decimal:2',
             'checked_out_at' => 'datetime',
             'refunded_at' => 'datetime',
+            'points_redeemed' => 'integer',
+            'points_earned' => 'integer',
+            'loyalty_settled_at' => 'datetime',
         ];
     }
 
@@ -220,6 +225,12 @@ class Order extends Model
     public function refunds(): HasMany
     {
         return $this->hasMany(OrderRefund::class)->latest('id');
+    }
+
+    /** Khách hàng thân thiết gắn với đơn (nếu có). */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(\App\Modules\Customer\Models\Customer::class);
     }
 
     public function refunder(): BelongsTo
@@ -292,10 +303,10 @@ class Order extends Model
         return $this->belongsTo(self::class, 'merged_into_order_id');
     }
 
-    /** Khách đã được giảm bao nhiêu (thủ công + khuyến mãi). */
+    /** Khách đã được giảm bao nhiêu (thủ công + khuyến mãi + điểm). */
     public function getDiscountTotalAttribute(): float
     {
-        return (float) $this->discount_amount + (float) $this->promotion_discount;
+        return (float) $this->discount_amount + (float) $this->promotion_discount + (float) $this->points_discount;
     }
 
     public function scopeOpen($query)
@@ -386,14 +397,20 @@ class Order extends Model
         // bao giờ vượt quá tiền hàng, tránh cột giảm giá hiển thị và báo cáo sai
         // trong khi total vẫn chỉ max(0, ...).
         // Khuyến mãi do engine tính lại nên giữ nguyên (chỉ chặn trần subtotal),
-        // phần giảm giá tay bị cắt theo phần còn lại.
+        // phần giảm giá tay và giảm bằng điểm bị cắt theo phần còn lại.
         $promotion = min(max(0, (float) $this->promotion_discount), $subtotal);
         $discount = min(max(0, (float) $this->discount_amount), $subtotal - $promotion);
+        $points = min(max(0, (float) $this->points_discount), $subtotal - $promotion - $discount);
 
         $this->subtotal = $subtotal;
         $this->discount_amount = $discount;
         $this->promotion_discount = $promotion;
-        $this->total = $subtotal - $discount - $promotion;
+        $this->points_discount = $points;
+        // Điểm đã dùng phải khớp giá trị giảm thực tế sau khi chặn trần.
+        if ((float) $points < (float) $this->getOriginal('points_discount')) {
+            $this->points_redeemed = (int) floor($points / max(1, (float) config('loyalty.redeem.point_value', 1000)));
+        }
+        $this->total = $subtotal - $discount - $promotion - $points;
 
         return $this;
     }

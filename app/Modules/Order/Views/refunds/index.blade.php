@@ -131,6 +131,7 @@
                             <th>Mã</th>
                             <th>Đơn</th>
                             <th class="text-end">Số tiền</th>
+                            <th class="text-end">Điểm</th>
                             <th>Lý do</th>
                             <th>Người lập</th>
                             <th>Người duyệt</th>
@@ -144,6 +145,18 @@
                                 <td><span class="sh-order__code">{{ $refund->code }}</span></td>
                                 <td>{{ $refund->order?->code ?? '—' }}</td>
                                 <td class="text-end fw-semibold">{{ vnd($refund->amount) }}</td>
+                                <td class="text-end" style="font-size:12px">
+                                    @if ((int) $refund->points_restored === 0 && (int) $refund->points_reversed === 0)
+                                        <span class="text-muted">—</span>
+                                    @else
+                                        @if ((int) $refund->points_restored > 0)
+                                            <div style="color:#0b7a44">+{{ number_format((int) $refund->points_restored, 0, ',', '.') }} hoàn</div>
+                                        @endif
+                                        @if ((int) $refund->points_reversed > 0)
+                                            <div style="color:#b42318">−{{ number_format((int) $refund->points_reversed, 0, ',', '.') }} thu</div>
+                                        @endif
+                                    @endif
+                                </td>
                                 <td class="text-muted" style="max-width:220px">{{ $refund->reason }}</td>
                                 <td>{{ $refund->requester?->name ?? '—' }}</td>
                                 <td>

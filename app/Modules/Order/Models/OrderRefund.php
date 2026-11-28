@@ -30,6 +30,7 @@ class OrderRefund extends Model
     protected $fillable = [
         'code', 'order_id', 'amount', 'method', 'reason', 'status',
         'requested_by', 'approved_by', 'requested_at', 'decided_at', 'decision_note',
+        'points_restored', 'points_reversed', 'loyalty_applied_at',
     ];
 
     protected function casts(): array
@@ -38,6 +39,9 @@ class OrderRefund extends Model
             'amount' => 'decimal:2',
             'requested_at' => 'datetime',
             'decided_at' => 'datetime',
+            'points_restored' => 'integer',
+            'points_reversed' => 'integer',
+            'loyalty_applied_at' => 'datetime',
         ];
     }
 

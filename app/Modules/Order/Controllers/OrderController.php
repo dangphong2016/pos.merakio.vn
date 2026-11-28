@@ -4,6 +4,7 @@ namespace App\Modules\Order\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Support\ActivityLogger;
+use App\Modules\Customer\Support\LoyaltyService;
 use App\Modules\Order\Models\DiningTable;
 use App\Modules\Order\Models\Order;
 use App\Modules\Order\Models\OrderItem;
@@ -385,8 +386,29 @@ class OrderController extends Controller
         ]);
 
         $before = $order->only(['customer_name', 'customer_phone', 'note']);
+        $previousCustomerId = $order->customer_id;
 
-        $order->fill($data)->save();
+        $order->fill($data);
+
+        // Gắn / tạo khách hàng thân thiết theo SĐT, đồng bộ lại tên hiển thị.
+        $loyalty = app(LoyaltyService::class);
+        $customer = $order->customer_phone
+            ? $loyalty->findOrCreate($order->customer_name, $order->customer_phone)
+            : null;
+
+        $order->customer_id = $customer?->id;
+
+        if ($customer && trim((string) $order->customer_name) === '') {
+            $order->customer_name = $customer->name;
+        }
+
+        // Đổi sang khách khác thì bỏ phần điểm đã chọn cho khách cũ.
+        if ($customer?->id !== $previousCustomerId) {
+            $order->points_redeemed = 0;
+            $order->points_discount = 0;
+        }
+
+        $order->recalculate()->save();
 
         $labels = ['customer_name' => 'tên khách', 'customer_phone' => 'SĐT', 'note' => 'ghi chú'];
         $changes = [];
@@ -405,6 +427,42 @@ class OrderController extends Controller
                     'note' => $order->note,
                     'customer' => $order->customer_name,
                     'phone' => $order->customer_phone,
+                ],
+            ],
+        );
+
+        return $this->freshPayload($order);
+    }
+
+    /** Áp / bỏ điểm thân thiết cho đơn đang mở. */
+    public function applyPoints(Request $request, Order $order): JsonResponse
+    {
+        $this->ensureOpen($order);
+
+        $data = $request->validate([
+            'points' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $order = DB::transaction(function () use ($order, $data) {
+            /** @var Order $locked */
+            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+
+            app(LoyaltyService::class)->applyPoints($locked, (int) $data['points']);
+
+            return $locked;
+        });
+
+        ActivityLogger::log(
+            'order.points',
+            ((int) $order->points_redeemed > 0
+                ? 'Dùng '.(int) $order->points_redeemed.' điểm'
+                : 'Bỏ dùng điểm').' cho đơn '.$order->code,
+            [
+                'order' => $order,
+                'amount' => (float) $order->points_discount,
+                'meta' => [
+                    'points' => (int) $order->points_redeemed,
+                    'points_discount' => (float) $order->points_discount,
                 ],
             ],
         );
@@ -627,6 +685,10 @@ class OrderController extends Controller
             // Trừ kho: direct trừ sản phẩm, recipe trừ nguyên liệu theo công thức.
             // Không chặn thanh toán khi thiếu tồn — chỉ ghi nhật ký để cảnh báo.
             StockService::deductForOrder($order);
+
+            // Chốt điểm thân thiết: trừ điểm đã dùng, cộng điểm của đơn này,
+            // cập nhật tổng chi tiêu và hạng thành viên.
+            app(LoyaltyService::class)->settle($order);
         });
 
         // Đồng bộ lại instance bên ngoài với dữ liệu vừa ghi trong transaction.
@@ -807,6 +869,9 @@ class OrderController extends Controller
                 'channel_type' => Order::channelGroup($inheritedChannel),
                 'dining_table_id' => $targetTable?->id,
                 'status' => $sent ? Order::STATUS_PENDING : Order::STATUS_DRAFT,
+                'customer_id' => (filled($data['customer_name'] ?? null) || filled($data['customer_phone'] ?? null))
+                    ? null
+                    : $source->customer_id,
                 'customer_name' => $data['customer_name'] ?? $source->customer_name,
                 'customer_phone' => $data['customer_phone'] ?? $source->customer_phone,
                 'note' => $data['note'] ?? null,
@@ -1005,6 +1070,10 @@ class OrderController extends Controller
                 if (blank($target->{$field}) && filled($source->{$field})) {
                     $target->{$field} = $source->{$field};
                 }
+            }
+
+            if (! $target->customer_id && $source->customer_id) {
+                $target->customer_id = $source->customer_id;
             }
 
             $target->save();

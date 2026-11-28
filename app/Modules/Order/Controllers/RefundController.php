@@ -4,6 +4,7 @@ namespace App\Modules\Order\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Support\ActivityLogger;
+use App\Modules\Customer\Support\LoyaltyService;
 use App\Modules\Order\Models\Order;
 use App\Modules\Order\Models\OrderRefund;
 use App\Modules\Order\Support\BoardBroadcaster;
@@ -128,7 +129,7 @@ class RefundController extends Controller
             'decision_note' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $order = DB::transaction(function () use ($refund, $user, $data) {
+        $result = DB::transaction(function () use ($refund, $user, $data) {
             $lockedRefund = OrderRefund::query()->lockForUpdate()->findOrFail($refund->id);
 
             if (! $lockedRefund->isPending()) {
@@ -180,14 +181,19 @@ class RefundController extends Controller
                 'decision_note' => $data['decision_note'] ?? null,
             ]);
 
+            // Hoàn / thu hồi điểm thân thiết theo tỷ lệ tiền đã hoàn của đơn.
+            $loyalty = app(LoyaltyService::class)->applyRefund($lockedRefund);
+
             // Hoàn tiền toàn bộ = khách trả lại đơn: cộng kho như một lần nhập.
             // Hoàn một phần không trả lại hàng vì không biết món nào bị trả.
             if ($isFullRefund) {
                 StockService::restockOrder($lockedOrder, $lockedRefund->code);
             }
 
-            return $lockedOrder;
+            return [$lockedOrder, $loyalty];
         });
+
+        [$order, $loyalty] = $result;
 
         ActivityLogger::log(
             'order.refund_approve',
@@ -210,6 +216,17 @@ class RefundController extends Controller
         BoardBroadcaster::push('order.refunded');
 
         $message = 'Đã duyệt hoàn '.vnd($refund->amount).' cho đơn '.$order->code.'.';
+
+        if ($loyalty['restored'] > 0 || $loyalty['reversed'] > 0) {
+            $message .= ' Điểm: hoàn lại '.number_format($loyalty['restored'], 0, ',', '.')
+                .' – thu hồi '.number_format($loyalty['reversed'], 0, ',', '.').' (số dư '
+                .number_format($loyalty['balance'], 0, ',', '.').' điểm).';
+        }
+
+        if (($loyalty['shortfall'] ?? 0) > 0) {
+            $message .= ' Lưu ý: khách đã dùng mất '.number_format($loyalty['shortfall'], 0, ',', '.')
+                .' điểm nên không thu hồi đủ.';
+        }
 
         if ($order->status === Order::STATUS_REFUNDED) {
             $message .= ' Đơn đã được đánh dấu hoàn tiền toàn bộ.';

@@ -38,6 +38,14 @@
                     'match' => 'order.history',
                     'can' => 'staff',
                 ],
+                [
+                    'label' => 'Khách hàng thân thiết',
+                    'icon' => 'bi-people-fill',
+                    'route' => 'customers.index',
+                    'desc' => 'Hồ sơ, điểm tích luỹ, lịch sử mua',
+                    'match' => 'customers.*',
+                    'can' => 'staff',
+                ],
             ],
         ],
         [

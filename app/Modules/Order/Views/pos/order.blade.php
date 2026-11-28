@@ -39,7 +39,17 @@
                             <span x-text="order.is_online ? '· Online' : '· Offline'"></span>
                         </span>
                     </template>
-                    <span class="chip"><i class="bi bi-person"></i> <span x-text="order.customer_name || 'Khách lẻ'"></span></span>
+                    <span class="chip"><i class="bi bi-person"></i> <span x-text="order.customer_name || 'Khách lẻ'"></span>
+                        <span class="badge-soft ms-1" x-show="order.loyalty?.customer" x-cloak
+                              :style="'background:' + (order.loyalty?.customer?.tier_color || '#6b7280') + '1a;color:' + (order.loyalty?.customer?.tier_color || '#6b7280')">
+                            <i class="bi" :class="order.loyalty?.customer?.tier_icon || 'bi-person'"></i>
+                            <span x-text="order.loyalty?.customer?.tier_label"></span>
+                        </span>
+                        <span class="badge-soft ms-1" x-show="order.loyalty?.customer" x-cloak
+                              :title="'Số dư điểm hiện tại'">
+                            <i class="bi bi-coin"></i> <span x-text="order.loyalty?.customer?.points_balance"></span>
+                        </span>
+                    </span>
                     <span class="chip"><i class="bi bi-clock"></i> <span x-text="order.opened_for"></span></span>
                     <template x-if="order.split_from_code">
                         <span class="chip chip--violet" :title="'Đơn này được tách ra từ ' + order.split_from_code">
@@ -227,6 +237,19 @@
                 <span x-text="order.promotion?.code + ' · ' + order.promotion?.name"></span>
                 <button type="button" class="summary-promo__remove" @click="removePromotion()" :disabled="promotionBusy">Bỏ</button>
             </div>
+            <div class="summary-row" x-show="order.loyalty?.customer" x-cloak>
+                <span>Điểm thưởng
+                    <button class="icon-btn d-inline-flex" type="button" style="width:22px;height:22px" @click="openPoints()">
+                        <i class="bi bi-coin" style="font-size:11px"></i>
+                    </button>
+                </span>
+                <strong x-text="order.points_discount ? ('-' + order.points_discount_text) : '0đ'"></strong>
+            </div>
+            <div class="summary-promo" x-show="order.points_redeemed" x-cloak>
+                <i class="bi bi-coin"></i>
+                <span x-text="'Dùng ' + order.points_redeemed + ' điểm' + (order.loyalty?.preview_earn ? ' · đơn này +' + order.loyalty.preview_earn + ' điểm' : '')"></span>
+                <button type="button" class="summary-promo__remove" @click="clearPoints()">Bỏ</button>
+            </div>
             <div class="summary-row summary-row--total">
                 <span>Khách phải trả</span>
                 <strong x-text="order.total_text"></strong>
@@ -341,6 +364,14 @@
                 </div>
                 <div class="modal-body">
                     <div x-show="!paidResult">
+                    <div class="loyalty-payinfo" x-show="order.loyalty?.customer" x-cloak>
+                        <i class="bi bi-coin"></i>
+                        <span class="fw-semibold" x-text="order.loyalty?.customer?.name"></span>
+                        <span class="text-muted" x-text="'· ' + order.loyalty?.customer?.points_balance + ' điểm khả dụng'"></span>
+                        <button type="button" class="btn btn-soft btn-sm ms-auto" @click="paymentOpen = false; openPoints()">
+                            Dùng điểm
+                        </button>
+                    </div>
                     <div class="pay-total">
                         <div class="pay-total__label">Khách phải trả</div>
                         <div class="pay-total__value" x-text="order.total_text"></div>
@@ -651,6 +682,29 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
+                        <label class="form-label">Tìm khách thân thiết</label>
+                        <div class="input-group">
+                            <input type="search" class="form-control" placeholder="Gõ tên hoặc số điện thoại…"
+                                   x-model="customerQuery" @input.debounce.350ms="searchCustomers()">
+                            <button class="btn btn-soft" type="button" @click="searchCustomers()">
+                                <i class="bi bi-search"></i>
+                            </button>
+                        </div>
+                        <div class="loyalty-results" x-show="customerResults.length" x-cloak>
+                            <template x-for="c in customerResults" :key="c.id">
+                                <button type="button" class="loyalty-result" @click="pickCustomer(c)">
+                                    <span class="loyalty-result__name" x-text="c.name"></span>
+                                    <span class="loyalty-result__meta">
+                                        <span x-text="c.phone"></span> · <span x-text="c.points_balance + ' điểm'"></span>
+                                        · <span x-text="c.tier_label"></span>
+                                    </span>
+                                </button>
+                            </template>
+                        </div>
+                        <div class="form-text" x-show="order.loyalty?.customer" x-cloak
+                             x-text="'Đang gắn: ' + order.loyalty.customer.name + ' · ' + order.loyalty.customer.points_balance + ' điểm'"></div>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label">Tên khách</label>
                         <input type="text" class="form-control" x-model="noteForm.customer_name">
                     </div>
@@ -666,6 +720,64 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-soft" @click="noteOpen = false">Hủy</button>
                     <button type="button" class="btn btn-brand" @click="saveNote()">Lưu</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Điểm thưởng khách hàng thân thiết --}}
+    <div class="modal fade" :class="{ 'show d-block': pointsOpen }" x-show="pointsOpen" x-cloak
+         style="background:rgba(20,19,18,.5)">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-coin me-1"></i> Dùng điểm thưởng</h5>
+                    <button type="button" class="btn-close" @click="pointsOpen = false"></button>
+                </div>
+                <div class="modal-body">
+                    <template x-if="order.loyalty?.customer">
+                        <div>
+                            <div class="loyalty-card">
+                                <div class="loyalty-card__head">
+                                    <span class="loyalty-card__name" x-text="order.loyalty.customer.name"></span>
+                                    <span class="loyalty-card__tier"
+                                          :style="'background:' + (order.loyalty.customer.tier_color || '#6b7280') + '1a;color:' + (order.loyalty.customer.tier_color || '#6b7280')">
+                                        <i class="bi" :class="order.loyalty.customer.tier_icon"></i>
+                                        <span x-text="order.loyalty.customer.tier_label"></span>
+                                    </span>
+                                </div>
+                                <div class="loyalty-card__points">
+                                    <strong x-text="order.loyalty.customer.points_balance"></strong> điểm
+                                    <span class="text-muted" x-text="'· ' + order.loyalty.customer.points_value_text"></span>
+                                </div>
+                            </div>
+                            <label class="form-label">Số điểm muốn dùng</label>
+                            <input type="number" class="form-control text-end fw-bold" min="0" step="1"
+                                   x-model.number="pointsInput" x-ref="pointsInput"
+                                   @keydown.enter.prevent="applyPoints()">
+                            <div class="d-flex justify-content-between mt-2" style="font-size:13px">
+                                <span class="text-muted"
+                                      x-text="'Tối thiểu ' + (order.loyalty?.min_redeem || 0) + ' · tối đa ' + (order.loyalty?.customer?.max_redeemable || 0)"></span>
+                                <strong x-text="money(pointsInput * (order.loyalty?.points_value || 1000))"></strong>
+                            </div>
+                            <div class="form-text">
+                                1 điểm = <span x-text="money(order.loyalty?.points_value || 1000)"></span>.
+                                Điểm chỉ bị trừ khi thanh toán thành công — đơn này dự kiến +
+                                <strong x-text="order.loyalty?.preview_earn || 0"></strong> điểm.
+                            </div>
+                        </div>
+                    </template>
+                    <div x-show="!order.loyalty?.customer" class="text-muted" style="font-size:14px">
+                        Đơn chưa gắn khách hàng thân thiết. Nhập số điện thoại ở nút “Ghi chú” để tích điểm.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-soft" @click="pointsOpen = false">Hủy</button>
+                    <button type="button" class="btn btn-soft" x-show="order.points_redeemed" @click="clearPoints()">Bỏ điểm</button>
+                    <button type="button" class="btn btn-brand" @click="applyPoints()" :disabled="pointsBusy">
+                        <span x-show="!pointsBusy">Áp dụng</span>
+                        <span x-show="pointsBusy"><span class="spinner-border spinner-border-sm me-1"></span>Đang lưu…</span>
+                    </button>
                 </div>
             </div>
         </div>
@@ -1131,6 +1243,8 @@
         'discount' => route('order.discount', $order),
         'promotions' => route('order.promotions', $order),
         'note' => route('order.note', $order),
+        'points' => route('order.points.apply', $order),
+        'customerSearch' => route('customers.search'),
         'transfer' => route('order.transfer', $order),
         'split' => route('order.split', $order),
         'merge' => route('order.merge', $order),

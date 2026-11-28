@@ -350,6 +350,12 @@
                 <div class="r-item-note">{{ $order->promotion_name }}</div>
             @endif
         @endif
+        @if ((float) $order->points_discount > 0)
+            <div class="r-row">
+                <span>Điểm thưởng ({{ (int) $order->points_redeemed }} điểm)</span>
+                <span>-{{ vnd($order->points_discount) }}</span>
+            </div>
+        @endif
         <div class="r-row r-total"><span>TỔNG CỘNG</span><span>{{ vnd($order->total) }}</span></div>
 
         @if ($prebill)
@@ -366,6 +372,15 @@
         @endif
 
         <div class="r-sep"></div>
+
+        @if (! $prebill && $order->customer_id && $order->customer)
+            <div class="r-meta">
+                <div class="r-meta-row"><span>Điểm tích luỹ</span><strong>+{{ (int) $order->points_earned }} điểm</strong></div>
+                <div class="r-meta-row"><span>Số dư điểm</span><strong>{{ number_format((int) $order->customer->points_balance, 0, ',', '.') }} điểm</strong></div>
+                <div class="r-meta-row"><span>Hạng thành viên</span><strong>{{ $order->customer->tier_label }}</strong></div>
+            </div>
+            <div class="r-sep"></div>
+        @endif
 
         <div class="r-thanks">{{ config('pos.receipt_footer', 'Cảm ơn quý khách và hẹn gặp lại!') }}</div>
         <div class="r-foot">In lúc {{ now()->format('H:i d/m/Y') }}</div>

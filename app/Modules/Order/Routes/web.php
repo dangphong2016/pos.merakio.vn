@@ -41,6 +41,7 @@ Route::middleware('auth')->prefix('pos')->name('order.')->group(function () {
         Route::get('promotions', [OrderController::class, 'promotions'])->name('promotions');
         Route::post('promotions', [OrderController::class, 'applyPromotion'])->name('promotion.apply');
         Route::delete('promotions', [OrderController::class, 'removePromotion'])->name('promotion.remove');
+        Route::post('points', [OrderController::class, 'applyPoints'])->name('points.apply');
         Route::post('note', [OrderController::class, 'updateNote'])->name('note');
         Route::post('transfer-table', [OrderController::class, 'transferTable'])->name('transfer');
         Route::post('split', [OrderController::class, 'split'])->name('split');

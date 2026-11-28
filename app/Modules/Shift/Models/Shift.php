@@ -177,7 +177,8 @@ class Shift extends Model
             'transfer_revenue' => $transferNet,
             'total_revenue' => $cashNet + $transferNet,
             'discount_total' => (float) (clone $base())->sum('discount_amount')
-                + (float) (clone $base())->sum('promotion_discount'),
+                + (float) (clone $base())->sum('promotion_discount')
+                + (float) (clone $base())->sum('points_discount'),
             'order_count' => (int) (clone $base())->count(),
             'cancelled_count' => (int) $this->orders()->where('status', Order::STATUS_CANCELLED)->count(),
             'refunded_count' => (int) $this->orders()->where('status', Order::STATUS_REFUNDED)->count(),

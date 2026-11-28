@@ -543,6 +543,12 @@
             promotionLoading: false,
             promotionBusy: false,
             noteOpen: false,
+            pointsOpen: false,
+            pointsInput: 0,
+            pointsBusy: false,
+            customerQuery: '',
+            customerResults: [],
+            customerSearching: false,
             payMethod: 'cash',
             paidAmount: 0,
             paidResult: null,
@@ -645,15 +651,18 @@
                 const subtotal = items.reduce((sum, item) => sum + (Number(item.line_total) || 0), 0);
                 const promotion = Math.min(Math.max(0, Number(this.order.promotion_discount) || 0), subtotal);
                 const discount = Math.min(Math.max(0, Number(this.order.discount_amount) || 0), subtotal - promotion);
-                const total = subtotal - discount - promotion;
+                const points = Math.min(Math.max(0, Number(this.order.points_discount) || 0), subtotal - promotion - discount);
+                const total = subtotal - discount - promotion - points;
 
                 this.order.subtotal = subtotal;
                 this.order.discount_amount = discount;
                 this.order.promotion_discount = promotion;
+                this.order.points_discount = points;
                 this.order.total = total;
                 this.order.subtotal_text = money(subtotal);
                 this.order.discount_text = money(discount);
                 this.order.promotion_discount_text = money(promotion);
+                this.order.points_discount_text = money(points);
                 this.order.total_text = money(total);
                 this.order.item_count = items.length;
                 this.order.quantity_total = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
@@ -1870,16 +1879,82 @@
             },
 
             async saveNote() {
-                await this.mutate('post', this.routes.note, this.noteForm, 'Đã lưu thông tin đơn', {
+                const ok = await this.mutate('post', this.routes.note, this.noteForm, 'Đã lưu thông tin đơn', {
                     op: 'order.note',
                     label: 'Lưu thông tin đơn',
-                    apply: () => {
-                        this.order.customer_name = this.noteForm.customer_name;
-                        this.order.customer_phone = this.noteForm.customer_phone;
-                        this.order.note = this.noteForm.note;
-                    },
                 });
+
+                if (ok) {
+                    this.customerResults = [];
+                    this.customerQuery = '';
+                    this.pointsInput = Number(this.order.points_redeemed) || 0;
+                }
+
                 this.noteOpen = false;
+            },
+
+            /* ------------------------------------------- loyalty */
+
+            openPoints() {
+                this.pointsInput = Number(this.order.points_redeemed) || 0;
+                this.pointsOpen = true;
+
+                this.$nextTick(() => {
+                    const input = this.$refs.pointsInput;
+                    if (input) { input.focus(); input.select(); }
+                });
+            },
+
+            async applyPoints() {
+                if (this.pointsBusy) return;
+
+                const points = Math.max(0, Math.floor(Number(this.pointsInput) || 0));
+
+                this.pointsBusy = true;
+                try {
+                    const result = await api('post', this.routes.points, { points });
+                    this.order = result;
+                    this.lastPayload = result;
+                    this.pointsOpen = false;
+                    toast(points > 0 ? 'Đã dùng ' + points + ' điểm' : 'Đã bỏ dùng điểm');
+                } catch (error) {
+                    toast(error.message, 'error');
+                } finally {
+                    this.pointsBusy = false;
+                }
+            },
+
+            async clearPoints() {
+                this.pointsInput = 0;
+                await this.applyPoints();
+            },
+
+            async searchCustomers() {
+                const query = String(this.customerQuery || '').trim();
+
+                if (query.length < 2 || !this.routes.customerSearch) {
+                    this.customerResults = [];
+                    return;
+                }
+
+                this.customerSearching = true;
+                try {
+                    const result = await api('get', this.routes.customerSearch + '?q=' + encodeURIComponent(query));
+                    this.customerResults = result.customers || [];
+                } catch (error) {
+                    this.customerResults = [];
+                } finally {
+                    this.customerSearching = false;
+                }
+            },
+
+            pickCustomer(customer) {
+                if (!customer) return;
+
+                this.noteForm.customer_name = customer.name;
+                this.noteForm.customer_phone = customer.phone;
+                this.customerQuery = '';
+                this.customerResults = [];
             },
 
             /* ------------------------------------------- promotions */

@@ -143,6 +143,18 @@ class PosController extends Controller
             'shift_id' => Shift::activeFor(auth()->id())?->id,
         ]);
 
+        // Tạo / gắn hồ sơ khách hàng thân thiết nếu có SĐT.
+        if ($order->customer_phone) {
+            $customer = app(\App\Modules\Customer\Support\LoyaltyService::class)
+                ->findOrCreate($order->customer_name, $order->customer_phone);
+
+            if ($customer) {
+                $order->customer_id = $customer->id;
+                $order->customer_name = $order->customer_name ?: $customer->name;
+                $order->save();
+            }
+        }
+
         ActivityLogger::log(
             'order.create',
             'Tạo đơn mang về '.$order->code.' – kênh: '.$order->channel_label,

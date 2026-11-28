@@ -15,3 +15,10 @@ Schedule::command('pos:reconcile-tables')
     ->everyMinute()
     ->withoutOverlapping()
     ->runInBackground();
+
+// Hết hạn điểm khách hàng thân thiết: khách không mua hàng trong N tháng
+// (config loyalty.expiry.months, mặc định 12). Xem app/Console/Commands/ExpireLoyaltyPoints.php.
+Schedule::command('loyalty:expire-points')
+    ->dailyAt('03:15')
+    ->withoutOverlapping()
+    ->runInBackground();
