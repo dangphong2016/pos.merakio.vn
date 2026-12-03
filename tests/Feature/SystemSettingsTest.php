@@ -154,6 +154,28 @@ class SystemSettingsTest extends TestCase
         $this->assertDatabaseMissing('settings', ['key' => 'vat_rate']);
     }
 
+    public function test_saving_again_without_changes_does_not_duplicate_activity_log(): void
+    {
+        $admin = $this->account(User::ROLE_ADMIN);
+        $label = 'Phí '.uniqid();
+
+        $payload = ['service_charge_label' => $label];
+
+        $this->actingAs($admin)
+            ->put(route('admin.settings.update', ['group' => 'tax']), $payload)
+            ->assertSessionHasNoErrors();
+
+        // Bấm Lưu lần nữa với dữ liệu y hệt: không được sinh thêm bản ghi nhật ký.
+        $this->actingAs($admin)
+            ->put(route('admin.settings.update', ['group' => 'tax']), $payload)
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(1, DB::table('activity_logs')
+            ->where('action', 'settings.update')
+            ->where('user_id', $admin->id)
+            ->count());
+    }
+
     public function test_reset_restores_defaults_and_removes_logo(): void
     {
         $admin = $this->account(User::ROLE_ADMIN);

@@ -215,6 +215,8 @@
 
         // ---- Trạng thái "chưa lưu" ------------------------------------------
         var dirty = false;
+        var submitting = false;
+        var saveBtn = document.getElementById('stSaveBtn');
         var state = document.getElementById('stDirtyState');
         var stateText = document.getElementById('stDirtyText');
 
@@ -228,8 +230,25 @@
         form.addEventListener('input', markDirty);
         form.addEventListener('change', markDirty);
 
-        form.addEventListener('submit', function () {
+        form.addEventListener('submit', function (event) {
+            // Chan gui trung khi bam Luu nhieu lan / giu Ctrl+S.
+            if (submitting) {
+                event.preventDefault();
+                return;
+            }
+
+            submitting = true;
             dirty = false;
+
+            if (saveBtn) {
+                saveBtn.disabled = true;
+            }
+
+            // Neu dieu huong that bai (mang rot), mo lai nut sau 15 giay.
+            setTimeout(function () {
+                submitting = false;
+                if (saveBtn) saveBtn.disabled = false;
+            }, 15000);
         });
 
         window.addEventListener('beforeunload', function (event) {
@@ -242,6 +261,7 @@
         document.addEventListener('keydown', function (event) {
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
                 event.preventDefault();
+                if (submitting) return;
                 if (typeof form.requestSubmit === 'function') {
                     form.requestSubmit();
                 } else {

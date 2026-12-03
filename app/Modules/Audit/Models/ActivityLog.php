@@ -220,6 +220,7 @@ class ActivityLog extends Model
         'discount' => 'Giảm',
         'total' => 'Tổng',
         'route' => 'Route',
+        'changed' => 'Đã sửa',
         'method' => 'Method',
         'path' => 'Đường dẫn',
         'username' => 'Tài khoản',

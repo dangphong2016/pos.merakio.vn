@@ -52,6 +52,13 @@ class SettingController extends Controller
         abort_unless(array_key_exists($group, $groups), 404);
 
         $fields = SettingSchema::fields($group);
+
+        // Ảnh chụp giá trị đang dùng trước khi ghi, để chỉ ghi nhật ký khi có thay đổi thật.
+        $before = [];
+        foreach ($fields as $key => $field) {
+            $before[$key] = Settings::valueOf($key);
+        }
+
         $values = [];
 
         foreach ($fields as $key => $field) {
@@ -105,10 +112,24 @@ class SettingController extends Controller
 
         Settings::put($values, $request->user()?->id);
 
+        $changed = [];
+        foreach ($fields as $key => $field) {
+            if (Settings::valueOf($key) !== $before[$key]) {
+                $changed[] = (string) ($field['label'] ?? $key);
+            }
+        }
+
+        if ($changed === []) {
+            // Bấm lưu nhiều lần nhưng không sửa gì: không tạo thêm bản ghi nhật ký.
+            return redirect()
+                ->route('admin.settings.index', ['g' => $group])
+                ->with('status', 'Không có thay đổi nào để lưu.');
+        }
+
         ActivityLogger::log(
             'settings.update',
             'Cập nhật cấu hình: '.$groups[$group]['title'],
-            ['meta' => ['group' => $group]],
+            ['meta' => ['group' => $group, 'changed' => $changed]],
         );
 
         return redirect()
