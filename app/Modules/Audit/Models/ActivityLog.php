@@ -184,6 +184,9 @@ class ActivityLog extends Model
         'stock.issue' => ['Lập phiếu xuất kho', self::CATEGORY_STOCK, 'bi-box-arrow-up', 'warning'],
         'stock.adjust' => ['Điều chỉnh tồn kho', self::CATEGORY_STOCK, 'bi-sliders', 'info'],
 
+        'settings.update' => ['Cập nhật cấu hình', self::CATEGORY_SYSTEM, 'bi-sliders', 'info'],
+        'settings.reset' => ['Khôi phục mặc định cấu hình', self::CATEGORY_SYSTEM, 'bi-arrow-counterclockwise', 'warning'],
+
         'system.request' => ['Thao tác khác', self::CATEGORY_SYSTEM, 'bi-activity', 'muted'],
     ];
 
