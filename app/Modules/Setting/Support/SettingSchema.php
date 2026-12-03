@@ -343,6 +343,32 @@ final class SettingSchema
                 ],
             ],
 
+            'theme' => [
+                'title' => 'Giao diện POS',
+                'icon' => 'bi-palette',
+                'desc' => 'Chọn bộ giao diện áp dụng cho toàn bộ màn hình POS, bếp và trang cấu hình.',
+                'fields' => [
+                    [
+                        'key' => 'pos_theme', 'label' => 'Bộ giao diện POS', 'type' => self::TYPE_SELECT,
+                        'default' => 'light', 'col' => 'col-md-6', 'config' => 'pos.theme',
+                        'options' => [
+                            'light' => 'Sáng — Nâu trà sữa (mặc định)',
+                            'contrast' => 'Tương phản cao',
+                            'dark' => 'Tối — Ca đêm',
+                            'pastel' => 'Hồng đào — Pastel',
+                            'matcha' => 'Matcha — Xanh trà',
+                        ],
+                        'hint' => 'Lưu cấu hình là áp dụng ngay cho mọi máy POS ở lần tải trang kế tiếp. Giao diện cũ trên từng máy sẽ được thay thế.',
+                    ],
+                    [
+                        'key' => 'pos_theme_allow_switch', 'label' => 'Cho phép nhân viên tự đổi giao diện trên máy',
+                        'type' => self::TYPE_TOGGLE, 'default' => '1', 'col' => 'col-md-6',
+                        'config' => 'pos.theme_allow_switch',
+                        'hint' => 'Tắt để khoá giao diện theo cấu hình chung; nút đổi giao diện trên thanh POS sẽ bị ẩn.',
+                    ],
+                ],
+            ],
+
             'system' => [
                 'title' => 'Vận hành',
                 'icon' => 'bi-gear',
@@ -490,6 +516,18 @@ final class SettingSchema
                     'title' => 'Trừ kho & chứng từ',
                     'desc' => 'Tự trừ kho khi bán và tiền tố phiếu nhập/xuất.',
                     'keys' => ['stock_auto_deduct', 'stock_receipt_prefix', 'stock_issue_prefix'],
+                ],
+            ],
+            'theme' => [
+                'appearance' => [
+                    'title' => 'Bộ giao diện POS',
+                    'desc' => 'Chọn bộ màu áp dụng cho màn hình bán hàng, bếp và trang cấu hình.',
+                    'keys' => ['pos_theme'],
+                ],
+                'switch' => [
+                    'title' => 'Quyền đổi giao diện',
+                    'desc' => 'Cho phép từng máy tự chọn giao diện khác với cấu hình chung.',
+                    'keys' => ['pos_theme_allow_switch'],
                 ],
             ],
             'system' => [

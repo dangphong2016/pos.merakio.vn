@@ -9,7 +9,7 @@ quy tắc bán hàng, thuế/phí, tích điểm, kho và vận hành.
 ## Cách hoạt động
 
 1. **Schema trong code** — `app/Modules/Setting/Support/SettingSchema.php` khai báo từng nhóm
-   (`store`, `receipt`, `sales`, `tax`, `loyalty`, `stock`, `system`) và từng trường: khoá, nhãn,
+   (`store`, `receipt`, `sales`, `tax`, `loyalty`, `stock`, `theme`, `system`) và từng trường: khoá, nhãn,
    kiểu, mặc định, gợi ý, cột hiển thị.
 2. **Chỉ lưu phần ghi đè** — bảng `settings` (`key` unique, `value`, `group_key`, `type`, `updated_by`).
    Giá trị trùng mặc định không được lưu, nên bộ đếm "tuỳ chỉnh" phản ánh đúng phần đã đổi.
@@ -29,6 +29,7 @@ quy tắc bán hàng, thuế/phí, tích điểm, kho và vận hành.
 | Hoá đơn | Khổ giấy, lời cảm ơn | `pos.receipt_width_mm`, `pos.receipt_footer` |
 | Bán hàng | Hạn mức giảm giá, cho huỷ đơn | `pos.discount_staff_limit_amount`, `pos.discount_staff_limit_percent`, `pos.cancel_staff_allowed` |
 | Tích điểm | Tiền/điểm, giá trị điểm, min–max đổi, hạn điểm | `loyalty.earn.amount_per_point`, `loyalty.redeem.*`, `loyalty.expiry.*` |
+| Giao diện POS | Bộ giao diện, cho phép tự đổi | `pos.theme`, `pos.theme_allow_switch` |
 | Vận hành | Bật sao lưu, số ngày giữ | `backup.enabled`, `backup.keep_days`, `backup.export.keep_days` |
 
 Các trường còn lại (VAT, phí phục vụ, cảnh báo tồn kho, in ấn, màn hình bán hàng…) đã được lưu và

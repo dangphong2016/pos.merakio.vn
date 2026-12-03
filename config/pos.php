@@ -20,6 +20,17 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Giao diện POS
+    |--------------------------------------------------------------------------
+    | Bộ giao diện mặc định: light | contrast | dark | pastel | matcha.
+    | Có thể đổi trong admin /admin/settings → Giao diện POS.
+    */
+    'theme' => env('POS_THEME', 'light'),
+
+    'theme_allow_switch' => (bool) env('POS_THEME_ALLOW_SWITCH', true),
+
+    /*
+    |--------------------------------------------------------------------------
     | Hạn mức của nhân viên
     |--------------------------------------------------------------------------
     | Nhân viên không phải quản lý chỉ được giảm giá tới mức

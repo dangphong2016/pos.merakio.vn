@@ -3489,6 +3489,90 @@ html[data-pos-ui="dark"] hr {
     opacity: 1;
 }
 
+/* --- 3b. Giao diện Hồng đào (pastel) --------------------------------------- */
+html[data-pos-ui="pastel"] {
+    --pos-bg: #fdf3f6;
+    --pos-surface: #ffffff;
+    --pos-surface-2: #fff7fa;
+    --pos-ink: #3b2a31;
+    --pos-muted: #8d7480;
+    --pos-line: #f1dfe6;
+    --pos-brand: #db2777;
+    --pos-brand-2: #f472b6;
+    --pos-brand-soft: #fce7f3;
+    --pos-dark: #4a2331;
+    --pos-dark-2: #5d2c3e;
+    --pos-green: #0f9d58;
+    --pos-green-soft: #e7f7ee;
+    --pos-amber: #d97706;
+    --pos-amber-soft: #fff2dd;
+    --pos-violet: #7c3aed;
+    --pos-violet-soft: #f1e9fe;
+    --pos-red: #dc2626;
+    --pos-red-soft: #fdecec;
+    --pos-shadow-sm: 0 1px 2px rgba(74, 35, 49, .06), 0 4px 14px rgba(74, 35, 49, .05);
+    --pos-shadow-md: 0 10px 30px rgba(74, 35, 49, .12);
+}
+
+html[data-pos-ui="pastel"] .btn-brand {
+    background: linear-gradient(135deg, var(--pos-brand), var(--pos-brand-2));
+    box-shadow: 0 6px 16px rgba(219, 39, 119, .25);
+}
+
+html[data-pos-ui="pastel"] :is(.pos-brand__mark, .pos-user__avatar, .auth-aside__mark) {
+    background: linear-gradient(135deg, var(--pos-brand-2), var(--pos-brand));
+}
+
+html[data-pos-ui="pastel"] .pos-tab--takeaway.is-active {
+    background: linear-gradient(135deg, var(--pos-brand), var(--pos-brand-2));
+}
+
+html[data-pos-ui="pastel"] .table-card--occupied::after {
+    background: linear-gradient(180deg, var(--pos-brand-2), var(--pos-brand));
+}
+
+/* --- 3c. Giao diện Matcha (xanh trà) -------------------------------------- */
+html[data-pos-ui="matcha"] {
+    --pos-bg: #f3f7ef;
+    --pos-surface: #ffffff;
+    --pos-surface-2: #f8fbf4;
+    --pos-ink: #26311f;
+    --pos-muted: #6f7f64;
+    --pos-line: #e1e9d9;
+    --pos-brand: #3f7d20;
+    --pos-brand-2: #65a30d;
+    --pos-brand-soft: #edf6e4;
+    --pos-dark: #22301b;
+    --pos-dark-2: #2c3d24;
+    --pos-green: #15803d;
+    --pos-green-soft: #e6f5ea;
+    --pos-amber: #b45309;
+    --pos-amber-soft: #fdf1df;
+    --pos-violet: #6d28d9;
+    --pos-violet-soft: #f0e9fe;
+    --pos-red: #dc2626;
+    --pos-red-soft: #fdecec;
+    --pos-shadow-sm: 0 1px 2px rgba(34, 48, 27, .06), 0 4px 14px rgba(34, 48, 27, .05);
+    --pos-shadow-md: 0 10px 30px rgba(34, 48, 27, .12);
+}
+
+html[data-pos-ui="matcha"] .btn-brand {
+    background: linear-gradient(135deg, var(--pos-brand), var(--pos-brand-2));
+    box-shadow: 0 6px 16px rgba(63, 125, 32, .25);
+}
+
+html[data-pos-ui="matcha"] :is(.pos-brand__mark, .pos-user__avatar, .auth-aside__mark) {
+    background: linear-gradient(135deg, var(--pos-brand-2), var(--pos-brand));
+}
+
+html[data-pos-ui="matcha"] .pos-tab--takeaway.is-active {
+    background: linear-gradient(135deg, var(--pos-brand), var(--pos-brand-2));
+}
+
+html[data-pos-ui="matcha"] .table-card--occupied::after {
+    background: linear-gradient(180deg, var(--pos-brand-2), var(--pos-brand));
+}
+
 /* In ấn: luôn dùng nền sáng, bất kể chế độ hiển thị */
 @media print {
     html[data-pos-ui] {

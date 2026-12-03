@@ -1,5 +1,20 @@
+@php
+    $posThemes = ['light', 'contrast', 'dark', 'pastel', 'matcha'];
+    $posTheme = (string) config('pos.theme', 'light');
+    if (! in_array($posTheme, $posThemes, true)) {
+        $posTheme = 'light';
+    }
+    $posThemeSwitch = (bool) config('pos.theme_allow_switch', true);
+    $posThemeColors = [
+        'light' => '#7a4a2f',
+        'contrast' => '#000000',
+        'dark' => '#0f0e0c',
+        'pastel' => '#4a2331',
+        'matcha' => '#22301b',
+    ];
+@endphp
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-pos-ui="{{ $posTheme }}" data-pos-theme-default="{{ $posTheme }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +23,7 @@
     @php($faviconUrl = setting_image_url('store_logo') ?: asset('favicon.ico').'?v='.filemtime(public_path('favicon.ico')))
     <link rel="icon" href="{{ $faviconUrl }}" sizes="any">
     <link rel="manifest" href="{{ asset('manifest.json') }}?v={{ filemtime(public_path('manifest.json')) }}">
-    <meta name="theme-color" content="#7a4a2f">
+    <meta name="theme-color" content="{{ $posThemeColors[$posTheme] ?? '#7a4a2f' }}">
     <meta name="application-name" content="POS Siêu Thị Trà Sữa">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,14 +34,21 @@
     <link rel="stylesheet" href="{{ asset('assets/css/bootstrap-icons.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/pos.css') }}?v={{ filemtime(public_path('assets/css/pos.css')) }}">
     <script>
-        // Áp chế độ hiển thị trước khi vẽ để tránh nháy màu.
+        // Áp giao diện trước khi vẽ để tránh nháy màu.
+        // Giao diện trong cấu hình quản trị là mặc định; lựa chọn trên từng máy
+        // chỉ có hiệu lực khi quản trị chưa đổi sang bộ giao diện khác.
         (function () {
-            var mode = 'light';
+            var root = document.documentElement;
+            var server = root.getAttribute('data-pos-theme-default') || 'light';
+            var allowSwitch = {{ $posThemeSwitch ? 'true' : 'false' }};
+            var mode = server;
             try {
+                var seen = localStorage.getItem('pos-ui-server');
                 var saved = localStorage.getItem('pos-ui');
-                if (saved === 'contrast' || saved === 'dark') mode = saved;
+                if (allowSwitch && saved && seen === server) mode = saved;
+                localStorage.setItem('pos-ui-server', server);
             } catch (e) {}
-            document.documentElement.setAttribute('data-pos-ui', mode);
+            root.setAttribute('data-pos-ui', mode);
         })();
     </script>
     @stack('head')
@@ -105,31 +127,43 @@
             <div class="pos-clock__date" id="posClockDate">{{ now()->translatedFormat('l, d/m/Y') }}</div>
         </div>
 
-        <div class="dropdown pos-view">
-            <button class="pos-fs pos-view__btn" id="posViewBtn" type="button"
-                    data-bs-toggle="dropdown" aria-expanded="false"
-                    title="Chế độ hiển thị" aria-label="Chế độ hiển thị">
-                <i class="bi bi-circle-half" aria-hidden="true"></i>
-            </button>
-            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="posViewBtn">
-                <li><h6 class="dropdown-header">Chế độ hiển thị</h6></li>
-                <li>
-                    <button class="dropdown-item" type="button" data-pos-ui-set="light">
-                        <i class="bi bi-sun me-2"></i>Sáng (mặc định)
-                    </button>
-                </li>
-                <li>
-                    <button class="dropdown-item" type="button" data-pos-ui-set="contrast">
-                        <i class="bi bi-circle-half me-2"></i>Tương phản cao
-                    </button>
-                </li>
-                <li>
-                    <button class="dropdown-item" type="button" data-pos-ui-set="dark">
-                        <i class="bi bi-moon-stars me-2"></i>Tối (ca đêm)
-                    </button>
-                </li>
-            </ul>
-        </div>
+        @if ($posThemeSwitch)
+            <div class="dropdown pos-view">
+                <button class="pos-fs pos-view__btn" id="posViewBtn" type="button"
+                        data-bs-toggle="dropdown" aria-expanded="false"
+                        title="Chế độ hiển thị" aria-label="Chế độ hiển thị">
+                    <i class="bi bi-circle-half" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="posViewBtn">
+                    <li><h6 class="dropdown-header">Giao diện POS</h6></li>
+                    <li>
+                        <button class="dropdown-item" type="button" data-pos-ui-set="light">
+                            <i class="bi bi-sun me-2"></i>Sáng — Nâu trà sữa
+                        </button>
+                    </li>
+                    <li>
+                        <button class="dropdown-item" type="button" data-pos-ui-set="contrast">
+                            <i class="bi bi-circle-half me-2"></i>Tương phản cao
+                        </button>
+                    </li>
+                    <li>
+                        <button class="dropdown-item" type="button" data-pos-ui-set="dark">
+                            <i class="bi bi-moon-stars me-2"></i>Tối — Ca đêm
+                        </button>
+                    </li>
+                    <li>
+                        <button class="dropdown-item" type="button" data-pos-ui-set="pastel">
+                            <i class="bi bi-flower1 me-2"></i>Hồng đào — Pastel
+                        </button>
+                    </li>
+                    <li>
+                        <button class="dropdown-item" type="button" data-pos-ui-set="matcha">
+                            <i class="bi bi-cup-straw me-2"></i>Matcha — Xanh trà
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        @endif
 
         <button class="pos-fs" id="posFullscreenBtn" type="button"
                 title="Bật toàn màn hình" aria-label="Bật toàn màn hình" aria-pressed="false">
@@ -412,12 +446,22 @@
         (function () {
             var root = document.documentElement;
             var KEY = 'pos-ui';
-            var ICONS = { light: 'bi-sun', contrast: 'bi-circle-half', dark: 'bi-moon-stars' };
+            var ICONS = {
+                light: 'bi-sun',
+                contrast: 'bi-circle-half',
+                dark: 'bi-moon-stars',
+                pastel: 'bi-flower1',
+                matcha: 'bi-cup-straw'
+            };
+            var THEMES = ['light', 'contrast', 'dark', 'pastel', 'matcha'];
 
             function apply(mode) {
-                if (mode !== 'contrast' && mode !== 'dark') mode = 'light';
+                if (THEMES.indexOf(mode) === -1) mode = 'light';
                 root.setAttribute('data-pos-ui', mode);
-                try { localStorage.setItem(KEY, mode); } catch (e) {}
+                try {
+                    localStorage.setItem(KEY, mode);
+                    localStorage.setItem('pos-ui-server', root.getAttribute('data-pos-theme-default') || 'light');
+                } catch (e) {}
 
                 var btn = document.getElementById('posViewBtn');
                 if (btn) {

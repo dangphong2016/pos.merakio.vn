@@ -195,6 +195,36 @@ class SystemSettingsTest extends TestCase
         $this->assertNull(setting('store_name'));
     }
 
+    public function test_theme_group_lists_all_modes_and_saves_to_config(): void
+    {
+        $admin = $this->account(User::ROLE_ADMIN);
+
+        $this->actingAs($admin)
+            ->get(route('admin.settings.index', ['g' => 'theme']))
+            ->assertOk()
+            ->assertSee('Giao diện POS')
+            ->assertSee('Hồng đào')
+            ->assertSee('Matcha');
+
+        $this->actingAs($admin)->put(route('admin.settings.update', ['group' => 'theme']), [
+            'pos_theme' => 'matcha',
+            'pos_theme_allow_switch' => '0',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('settings', ['key' => 'pos_theme', 'value' => 'matcha']);
+
+        Settings::applyToConfig();
+        $this->assertSame('matcha', config('pos.theme'));
+        $this->assertFalse(config('pos.theme_allow_switch'));
+
+        // Trang POS nhận đúng giao diện từ cấu hình và ẩn nút tự đổi giao diện.
+        $this->actingAs($admin)
+            ->get(route('admin.settings.index', ['g' => 'theme']))
+            ->assertOk()
+            ->assertSee('data-pos-ui="matcha"', false)
+            ->assertDontSee('id="posViewBtn"', false);
+    }
+
     public function test_admin_can_upload_branding_logo(): void
     {
         $admin = $this->account(User::ROLE_ADMIN);
