@@ -928,6 +928,27 @@
     align-items: start;
 }
 
+/* Hàng biến thể: các field cùng hàng, không bị margin-top của .pd-field + .pd-field đẩy lệch. */
+.pd-variant__grid > .pd-field + .pd-field {
+    margin-top: 0;
+}
+
+/* Đồng bộ chiều cao control (khớp .form-control ~46px) để 4 cột thẳng hàng. */
+.pd-variant__grid .pd-switch {
+    min-height: 46px;
+}
+
+.pd-variant__grid .pd-variant__image {
+    min-height: 46px;
+}
+
+.pd-variant__grid .pd-thumb--lg {
+    width: 46px;
+    height: 46px;
+    border-radius: 11px;
+    font-size: 18px;
+}
+
 /* Giá bán nhập dạng money */
 
 .pd-money-group .pd-money {
