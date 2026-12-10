@@ -9,11 +9,14 @@ use App\Modules\Ingredient\Models\IngredientGroup;
 use App\Modules\Ingredient\Models\IngredientUnit;
 use App\Modules\Ingredient\Models\Unit;
 use App\Modules\Ingredient\Requests\IngredientRequest;
+use App\Modules\Ingredient\Support\IngredientCsvImporter;
 use App\Modules\Stock\Models\StockMovement;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Quản lý nguyên liệu pha chế (ingredients) kèm bảng quy đổi đơn vị
@@ -92,6 +95,136 @@ class IngredientController extends Controller
             'units' => Unit::query()->orderBy('type')->orderBy('name')->get(),
             'rows' => [],
         ]);
+    }
+
+    /** Trang nhập nguyên liệu từ CSV (kèm tải file mẫu). */
+    public function importForm(): View
+    {
+        return view('ingredient::ingredients.import', [
+            'result' => session('import_result'),
+            'maxRows' => IngredientCsvImporter::MAX_ROWS,
+            'groups' => IngredientGroup::query()->orderBy('sort_order')->orderBy('name')->get(),
+            'units' => Unit::query()->orderBy('type')->orderBy('name')->get(),
+        ]);
+    }
+
+    /** Tải file CSV mẫu (UTF-8 BOM, dấu ";" để mở đúng trong Excel tiếng Việt). */
+    public function importTemplate(): StreamedResponse
+    {
+        $symbols = Unit::query()
+            ->pluck('symbol')
+            ->map(fn ($symbol) => mb_strtolower(trim((string) $symbol)))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $baseSymbol = $symbols->first(fn ($symbol) => $symbol === 'g')
+            ?? $symbols->first(fn ($symbol) => in_array($symbol, ['ml', 'kg'], true))
+            ?? (string) $symbols->first();
+
+        $weightConversion = $baseSymbol !== 'kg' && $symbols->contains('kg') ? 'kg=1000' : '';
+        $packBase = $symbols->first(fn ($symbol) => $symbol === 'cái');
+        $packConversion = $symbols->first(fn ($symbol) => $symbol === 'hộp')
+            ?? $symbols->first(fn ($symbol) => $symbol === 'bao');
+
+        $groupName = IngredientGroup::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->value('name')
+            ?? 'Nguyên liệu pha chế';
+
+        $rows = [
+            ['', 'Đường trắng', $groupName, $baseSymbol, '25', '10000', '1000', 'Đang dùng', 'Đường tinh luyện', $weightConversion],
+            ['', 'Trà đen', $groupName, $baseSymbol, '180', '5000', '500', 'Đang dùng', 'Trà đen móc câu', $weightConversion !== '' ? $weightConversion.'; bao=25000' : ''],
+        ];
+
+        if ($packBase !== null) {
+            $rows[] = [
+                '',
+                'Ly nhựa 500ml',
+                $groupName,
+                $packBase,
+                '1200',
+                '2000',
+                '200',
+                'Đang dùng',
+                '',
+                $packConversion !== null && $packConversion !== $packBase ? $packConversion.'=50' : '',
+            ];
+        }
+
+        $headers = IngredientCsvImporter::TEMPLATE_HEADERS;
+
+        return response()->streamDownload(function () use ($headers, $rows) {
+            echo "\xEF\xBB\xBF";
+
+            $out = fopen('php://output', 'w');
+            fputcsv($out, array_map('csv_cell', $headers), ';', '"', '');
+
+            foreach ($rows as $row) {
+                fputcsv($out, array_map('csv_cell', $row), ';', '"', '');
+            }
+
+            fclose($out);
+        }, 'mau-import-nguyen-lieu.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function importStore(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt', 'max:2048'],
+            'update_existing' => ['nullable', 'boolean'],
+            'auto_create_group' => ['nullable', 'boolean'],
+        ], [
+            'file.required' => 'Vui lòng chọn file CSV cần nhập.',
+            'file.file' => 'File tải lên không hợp lệ.',
+            'file.extensions' => 'Chỉ chấp nhận file .csv hoặc .txt.',
+            'file.max' => 'File CSV tối đa 2 MB.',
+        ]);
+
+        $importer = new IngredientCsvImporter(
+            autoCreateGroup: $request->boolean('auto_create_group'),
+            updateExisting: $request->boolean('update_existing'),
+        );
+
+        try {
+            $result = $importer->import($validated['file']);
+        } catch (InvalidArgumentException $e) {
+            return back()
+                ->withErrors(['file' => $e->getMessage()])
+                ->withInput();
+        }
+
+        if ($result['created'] + $result['updated'] > 0) {
+            ActivityLogger::log(
+                'ingredient.import',
+                "Nhập CSV nguyên liệu: {$result['created']} mới, {$result['updated']} cập nhật",
+                [
+                    'meta' => [
+                        'created' => $result['created'],
+                        'updated' => $result['updated'],
+                        'skipped' => $result['skipped'],
+                        'file' => $validated['file']->getClientOriginalName(),
+                    ],
+                ]
+            );
+        }
+
+        $message = "Đã nhập CSV: thêm mới {$result['created']} nguyên liệu";
+        if ($result['updated'] > 0) {
+            $message .= ", cập nhật {$result['updated']}";
+        }
+        if ($result['skipped'] > 0) {
+            $message .= ", bỏ qua {$result['skipped']} dòng lỗi";
+        }
+
+        return redirect()
+            ->route('admin.ingredients.import')
+            ->with('import_result', $result)
+            ->with($result['skipped'] > 0 ? 'error' : 'status', $message.'.');
     }
 
     public function store(IngredientRequest $request): RedirectResponse

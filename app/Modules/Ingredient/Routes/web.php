@@ -13,6 +13,10 @@ Route::middleware(['auth', 'admin.only'])
     ->prefix('admin/ingredients')
     ->name('admin.ingredients.')
     ->group(function () {
+        Route::get('import', [IngredientController::class, 'importForm'])->name('import');
+        Route::get('import/template', [IngredientController::class, 'importTemplate'])->name('import.template');
+        Route::post('import', [IngredientController::class, 'importStore'])->name('import.store');
+
         Route::prefix('groups')->name('groups.')->group(function () {
             Route::get('/', [IngredientGroupController::class, 'index'])->name('index');
             Route::get('create', [IngredientGroupController::class, 'create'])->name('create');

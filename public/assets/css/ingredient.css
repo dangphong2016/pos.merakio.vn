@@ -1135,3 +1135,270 @@ html[data-pos-ui="dark"] .ig-row__check i {
     background: rgba(255, 255, 255, .06);
     border-color: rgba(255, 255, 255, .12);
 }
+
+/* --------------------------------------------------------------- Nhập CSV */
+
+.ig-import-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.ig-import-title {
+    display: flex;
+    align-items: center;
+    font-size: 16px;
+    font-weight: 700;
+    margin: 0 0 14px;
+    color: var(--pos-ink, inherit);
+}
+
+.ig-upload {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px;
+    border: 1.5px dashed var(--pos-line);
+    border-radius: 14px;
+    background: var(--pos-surface-2);
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease;
+    margin-bottom: 6px;
+}
+
+.ig-upload:hover,
+.ig-upload.is-drag {
+    border-color: var(--pos-brand);
+    background: var(--pos-brand-soft);
+}
+
+.ig-upload__icon {
+    width: 46px;
+    height: 46px;
+    flex: 0 0 auto;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: var(--pos-brand-soft);
+    color: var(--pos-brand);
+    font-size: 21px;
+}
+
+.ig-upload__body {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.ig-upload__body strong {
+    font-size: 14px;
+    word-break: break-word;
+}
+
+.ig-upload__body small {
+    color: var(--pos-muted);
+    font-size: 12.5px;
+    line-height: 1.4;
+}
+
+.ig-upload__input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.ig-import-options {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0 16px;
+}
+
+.ig-import-options .form-check {
+    margin: 0;
+    padding: 10px 12px 10px 40px;
+    border: 1px solid var(--pos-line);
+    border-radius: 12px;
+    background: var(--pos-surface);
+}
+
+.ig-import-options .form-check-label {
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.ig-import-options .form-check-label small {
+    display: block;
+    margin-top: 2px;
+    color: var(--pos-muted);
+    font-weight: 400;
+    font-size: 12.5px;
+}
+
+.ig-import-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ig-import-note {
+    display: flex;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid var(--pos-line);
+    background: var(--pos-surface-2);
+}
+
+.ig-import-note__icon {
+    color: var(--pos-brand);
+    font-size: 18px;
+    line-height: 1.2;
+}
+
+.ig-import-note strong {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13.5px;
+}
+
+.ig-hint-list {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--pos-muted);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.ig-hint-list--ordered {
+    padding-left: 20px;
+}
+
+.ig-hint-list code {
+    font-size: 12.5px;
+}
+
+.ig-import-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+
+.ig-import-count {
+    flex: 1 1 150px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--pos-line);
+    background: var(--pos-surface-2);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.ig-import-count b {
+    font-size: 22px;
+    line-height: 1.1;
+}
+
+.ig-import-count span {
+    color: var(--pos-muted);
+    font-size: 12.5px;
+}
+
+.ig-import-count--ok {
+    border-color: rgba(16, 185, 129, .35);
+    background: rgba(16, 185, 129, .08);
+}
+
+.ig-import-count--update {
+    border-color: rgba(59, 130, 246, .35);
+    background: rgba(59, 130, 246, .08);
+}
+
+.ig-import-count--skip {
+    border-color: rgba(239, 68, 68, .35);
+    background: rgba(239, 68, 68, .08);
+}
+
+.ig-import-errors {
+    margin-top: 18px;
+}
+
+.ig-import-errors__title {
+    font-size: 14.5px;
+    font-weight: 700;
+    margin: 0 0 10px;
+}
+
+.ig-import-errors .ig-table td {
+    vertical-align: top;
+}
+
+.ig-import-errors__more {
+    margin: 8px 0 0;
+    color: var(--pos-muted);
+    font-size: 12.5px;
+}
+
+.ig-import-table td {
+    vertical-align: top;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.ig-required {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--pos-muted);
+    background: var(--pos-surface-2);
+    border: 1px solid var(--pos-line);
+}
+
+.ig-required.is-on {
+    color: #0b7a44;
+    background: rgba(16, 185, 129, .1);
+    border-color: rgba(16, 185, 129, .3);
+}
+
+@media (max-width: 900px) {
+    .ig-import-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+html[data-pos-ui="dark"] .ig-upload,
+html[data-pos-ui="dark"] .ig-import-note,
+html[data-pos-ui="dark"] .ig-import-count,
+html[data-pos-ui="dark"] .ig-import-options .form-check {
+    background: rgba(255, 255, 255, .04);
+    border-color: rgba(255, 255, 255, .12);
+}
+
+html[data-pos-ui="dark"] .ig-upload:hover,
+html[data-pos-ui="dark"] .ig-upload.is-drag {
+    background: rgba(245, 158, 11, .14);
+    border-color: rgba(245, 158, 11, .55);
+}
+
+html[data-pos-ui="dark"] .ig-required {
+    background: rgba(255, 255, 255, .06);
+    border-color: rgba(255, 255, 255, .14);
+}
+
+html[data-pos-ui="dark"] .ig-required.is-on {
+    color: #6ee7b7;
+    background: rgba(16, 185, 129, .16);
+    border-color: rgba(16, 185, 129, .35);
+}
