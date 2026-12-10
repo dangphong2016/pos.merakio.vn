@@ -41,6 +41,10 @@ Route::middleware(['auth', 'admin.only'])
         });
 
         Route::prefix('tables')->name('tables.')->group(function () {
+            Route::get('import', [TableController::class, 'importForm'])->name('import');
+            Route::get('import/template', [TableController::class, 'importTemplate'])->name('import.template');
+            Route::post('import', [TableController::class, 'importStore'])->name('import.store');
+
             Route::get('/', [TableController::class, 'index'])->name('index');
             Route::get('create', [TableController::class, 'create'])->name('create');
             Route::post('/', [TableController::class, 'store'])->name('store');

@@ -5,12 +5,15 @@ namespace App\Modules\Dining\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Support\ActivityLogger;
 use App\Modules\Dining\Requests\TableRequest;
+use App\Modules\Dining\Support\DiningTableCsvImporter;
 use App\Modules\Order\Models\DiningArea;
 use App\Modules\Order\Models\DiningTable;
 use App\Modules\Order\Models\Order;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TableController extends Controller
 {
@@ -85,6 +88,101 @@ class TableController extends Controller
             ]),
             'areas' => DiningArea::query()->orderBy('sort_order')->orderBy('id')->get(['id', 'name', 'code', 'status']),
         ]);
+    }
+
+    /** Trang nhập danh sách bàn từ CSV (kèm tải file mẫu). */
+    public function importForm(): View
+    {
+        return view('dining::tables.import', [
+            'result' => session('import_result'),
+            'maxRows' => DiningTableCsvImporter::MAX_ROWS,
+            'areas' => DiningArea::query()->orderBy('sort_order')->orderBy('id')->get(['id', 'name', 'code', 'status']),
+        ]);
+    }
+
+    /** Tải file CSV mẫu (UTF-8 BOM, dấu ";" để mở đúng trong Excel tiếng Việt). */
+    public function importTemplate(): StreamedResponse
+    {
+        $areaName = DiningArea::query()->orderBy('sort_order')->orderBy('id')->value('name')
+            ?? 'Khu vực chính';
+
+        $rows = [
+            ['B01', 'Bàn 01', $areaName, '4', 'Bàn trống', '1', 'Gần cửa sổ', 'Đang hoạt động'],
+            ['B02', 'Bàn 02', $areaName, '4', 'Bàn trống', '2', '', 'Đang hoạt động'],
+            ['B03', 'Bàn 03', $areaName, '2', 'Đặt trước', '3', 'Bàn đôi', 'Đang hoạt động'],
+        ];
+
+        $headers = DiningTableCsvImporter::TEMPLATE_HEADERS;
+
+        return response()->streamDownload(function () use ($headers, $rows) {
+            echo "\xEF\xBB\xBF";
+
+            $out = fopen('php://output', 'w');
+            fputcsv($out, array_map('csv_cell', $headers), ';', '"', '');
+
+            foreach ($rows as $row) {
+                fputcsv($out, array_map('csv_cell', $row), ';', '"', '');
+            }
+
+            fclose($out);
+        }, 'mau-import-danh-sach-ban.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function importStore(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt', 'max:2048'],
+            'update_existing' => ['nullable', 'boolean'],
+            'auto_create_area' => ['nullable', 'boolean'],
+        ], [
+            'file.required' => 'Vui lòng chọn file CSV cần nhập.',
+            'file.file' => 'File tải lên không hợp lệ.',
+            'file.extensions' => 'Chỉ chấp nhận file .csv hoặc .txt.',
+            'file.max' => 'File CSV tối đa 2 MB.',
+        ]);
+
+        $importer = new DiningTableCsvImporter(
+            updateExisting: $request->boolean('update_existing'),
+            autoCreateArea: $request->boolean('auto_create_area'),
+        );
+
+        try {
+            $result = $importer->import($validated['file']);
+        } catch (InvalidArgumentException $e) {
+            return back()
+                ->withErrors(['file' => $e->getMessage()])
+                ->withInput();
+        }
+
+        if ($result['created'] + $result['updated'] > 0) {
+            ActivityLogger::log(
+                'table.import',
+                "Nhập CSV bàn: {$result['created']} mới, {$result['updated']} cập nhật",
+                [
+                    'meta' => [
+                        'created' => $result['created'],
+                        'updated' => $result['updated'],
+                        'skipped' => $result['skipped'],
+                        'file' => $validated['file']->getClientOriginalName(),
+                    ],
+                ]
+            );
+        }
+
+        $message = "Đã nhập CSV: thêm mới {$result['created']} bàn";
+        if ($result['updated'] > 0) {
+            $message .= ", cập nhật {$result['updated']}";
+        }
+        if ($result['skipped'] > 0) {
+            $message .= ", bỏ qua {$result['skipped']} dòng lỗi";
+        }
+
+        return redirect()
+            ->route('admin.dining.tables.import')
+            ->with('import_result', $result)
+            ->with($result['skipped'] > 0 ? 'error' : 'status', $message.'.');
     }
 
     public function store(TableRequest $request): RedirectResponse
