@@ -7,10 +7,13 @@ use App\Modules\Audit\Support\ActivityLogger;
 use App\Modules\Ingredient\Models\IngredientUnit;
 use App\Modules\Ingredient\Models\Unit;
 use App\Modules\Ingredient\Requests\UnitRequest;
+use App\Modules\Ingredient\Support\UnitCsvImporter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Danh mục đơn vị tính dùng chung (g, kg, ml, l, hộp, bao...).
@@ -64,6 +67,94 @@ class UnitController extends Controller
         $unit = new Unit(['name' => '', 'symbol' => '', 'type' => Unit::TYPE_WEIGHT]);
 
         return view('ingredient::units.form', ['unit' => $unit, 'types' => Unit::TYPES]);
+    }
+
+    /** Trang nhập đơn vị tính từ CSV (kèm tải file mẫu). */
+    public function importForm(): View
+    {
+        return view('ingredient::units.import', [
+            'result' => session('import_result'),
+            'maxRows' => UnitCsvImporter::MAX_ROWS,
+            'types' => Unit::TYPES,
+        ]);
+    }
+
+    /** Tải file CSV mẫu (UTF-8 BOM, dấu ";" để mở đúng trong Excel tiếng Việt). */
+    public function importTemplate(): StreamedResponse
+    {
+        $rows = [
+            ['Gram', 'g', Unit::TYPES[Unit::TYPE_WEIGHT]],
+            ['Kilogram', 'kg', Unit::TYPES[Unit::TYPE_WEIGHT]],
+            ['Hộp', 'hộp', Unit::TYPES[Unit::TYPE_QUANTITY]],
+        ];
+
+        $headers = UnitCsvImporter::TEMPLATE_HEADERS;
+
+        return response()->streamDownload(function () use ($headers, $rows) {
+            echo "\xEF\xBB\xBF";
+
+            $out = fopen('php://output', 'w');
+            fputcsv($out, array_map('csv_cell', $headers), ';', '"', '');
+
+            foreach ($rows as $row) {
+                fputcsv($out, array_map('csv_cell', $row), ';', '"', '');
+            }
+
+            fclose($out);
+        }, 'mau-import-don-vi-tinh.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function importStore(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt', 'max:2048'],
+            'update_existing' => ['nullable', 'boolean'],
+        ], [
+            'file.required' => 'Vui lòng chọn file CSV cần nhập.',
+            'file.file' => 'File tải lên không hợp lệ.',
+            'file.extensions' => 'Chỉ chấp nhận file .csv hoặc .txt.',
+            'file.max' => 'File CSV tối đa 2 MB.',
+        ]);
+
+        $importer = new UnitCsvImporter(updateExisting: $request->boolean('update_existing'));
+
+        try {
+            $result = $importer->import($validated['file']);
+        } catch (InvalidArgumentException $e) {
+            return back()
+                ->withErrors(['file' => $e->getMessage()])
+                ->withInput();
+        }
+
+        if ($result['created'] + $result['updated'] > 0) {
+            ActivityLogger::log(
+                'ingredient.unit_import',
+                "Nhập CSV đơn vị tính: {$result['created']} mới, {$result['updated']} cập nhật",
+                [
+                    'meta' => [
+                        'created' => $result['created'],
+                        'updated' => $result['updated'],
+                        'skipped' => $result['skipped'],
+                        'file' => $validated['file']->getClientOriginalName(),
+                    ],
+                ]
+            );
+        }
+
+        $message = "Đã nhập CSV: thêm mới {$result['created']} đơn vị";
+        if ($result['updated'] > 0) {
+            $message .= ", cập nhật {$result['updated']}";
+        }
+        if ($result['skipped'] > 0) {
+            $message .= ", bỏ qua {$result['skipped']} dòng lỗi";
+        }
+
+        return redirect()
+            ->route('admin.ingredients.units.import')
+            ->with('import_result', $result)
+            ->with($result['skipped'] > 0 ? 'error' : 'status', $message.'.');
     }
 
     public function store(UnitRequest $request): RedirectResponse

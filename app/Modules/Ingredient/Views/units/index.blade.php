@@ -28,6 +28,9 @@
             </p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            <a class="btn btn-soft" href="{{ route('admin.ingredients.units.import') }}">
+                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
             <a class="btn btn-soft" href="{{ route('admin.ingredients.index') }}">
                 <i class="bi bi-box-seam me-1"></i> Nguyên liệu
             </a>

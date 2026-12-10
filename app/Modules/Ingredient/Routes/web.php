@@ -28,6 +28,10 @@ Route::middleware(['auth', 'admin.only'])
         });
 
         Route::prefix('units')->name('units.')->group(function () {
+            Route::get('import', [UnitController::class, 'importForm'])->name('import');
+            Route::get('import/template', [UnitController::class, 'importTemplate'])->name('import.template');
+            Route::post('import', [UnitController::class, 'importStore'])->name('import.store');
+
             Route::get('/', [UnitController::class, 'index'])->name('index');
             Route::get('create', [UnitController::class, 'create'])->name('create');
             Route::post('/', [UnitController::class, 'store'])->name('store');
