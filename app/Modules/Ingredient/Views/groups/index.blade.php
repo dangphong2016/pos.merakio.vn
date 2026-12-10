@@ -30,6 +30,9 @@
             <a class="btn btn-soft" href="{{ route('admin.ingredients.index') }}">
                 <i class="bi bi-box-seam me-1"></i> Nguyên liệu
             </a>
+            <a class="btn btn-soft" href="{{ route('admin.ingredients.groups.import') }}">
+                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
             <a class="btn btn-brand" href="{{ route('admin.ingredients.groups.create') }}">
                 <i class="bi bi-plus-lg me-1"></i> Thêm nhóm
             </a>

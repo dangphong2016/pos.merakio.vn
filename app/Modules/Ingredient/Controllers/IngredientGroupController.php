@@ -7,9 +7,12 @@ use App\Modules\Audit\Support\ActivityLogger;
 use App\Modules\Ingredient\Models\Ingredient;
 use App\Modules\Ingredient\Models\IngredientGroup;
 use App\Modules\Ingredient\Requests\IngredientGroupRequest;
+use App\Modules\Ingredient\Support\IngredientGroupCsvImporter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Quản lý nhóm nguyên liệu (Trà, Sữa, Đường, Topping...). */
 class IngredientGroupController extends Controller
@@ -66,6 +69,93 @@ class IngredientGroupController extends Controller
         ]);
 
         return view('ingredient::groups.form', ['group' => $group]);
+    }
+
+    /** Trang nhập nhóm nguyên liệu từ CSV (kèm tải file mẫu). */
+    public function importForm(): View
+    {
+        return view('ingredient::groups.import', [
+            'result' => session('import_result'),
+            'maxRows' => IngredientGroupCsvImporter::MAX_ROWS,
+        ]);
+    }
+
+    /** Tải file CSV mẫu (UTF-8 BOM, dấu ";" để mở đúng trong Excel tiếng Việt). */
+    public function importTemplate(): StreamedResponse
+    {
+        $rows = [
+            ['', 'Trà', 'Trà khô, trà túi lọc, trà oolong', '1', 'Đang hoạt động'],
+            ['', 'Sữa', 'Sữa đặc, sữa tươi, kem béo', '2', 'Đang hoạt động'],
+            ['', 'Topping', 'Trân châu, thạch, pudding', '3', 'Tạm ẩn'],
+        ];
+
+        $headers = IngredientGroupCsvImporter::TEMPLATE_HEADERS;
+
+        return response()->streamDownload(function () use ($headers, $rows) {
+            echo "\xEF\xBB\xBF";
+
+            $out = fopen('php://output', 'w');
+            fputcsv($out, array_map('csv_cell', $headers), ';', '"', '');
+
+            foreach ($rows as $row) {
+                fputcsv($out, array_map('csv_cell', $row), ';', '"', '');
+            }
+
+            fclose($out);
+        }, 'mau-import-nhom-nguyen-lieu.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function importStore(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt', 'max:2048'],
+            'update_existing' => ['nullable', 'boolean'],
+        ], [
+            'file.required' => 'Vui lòng chọn file CSV cần nhập.',
+            'file.file' => 'File tải lên không hợp lệ.',
+            'file.extensions' => 'Chỉ chấp nhận file .csv hoặc .txt.',
+            'file.max' => 'File CSV tối đa 2 MB.',
+        ]);
+
+        $importer = new IngredientGroupCsvImporter(updateExisting: $request->boolean('update_existing'));
+
+        try {
+            $result = $importer->import($validated['file']);
+        } catch (InvalidArgumentException $e) {
+            return back()
+                ->withErrors(['file' => $e->getMessage()])
+                ->withInput();
+        }
+
+        if ($result['created'] + $result['updated'] > 0) {
+            ActivityLogger::log(
+                'ingredient.group_import',
+                "Nhập CSV nhóm nguyên liệu: {$result['created']} mới, {$result['updated']} cập nhật",
+                [
+                    'meta' => [
+                        'created' => $result['created'],
+                        'updated' => $result['updated'],
+                        'skipped' => $result['skipped'],
+                        'file' => $validated['file']->getClientOriginalName(),
+                    ],
+                ]
+            );
+        }
+
+        $message = "Đã nhập CSV: thêm mới {$result['created']} nhóm";
+        if ($result['updated'] > 0) {
+            $message .= ", cập nhật {$result['updated']}";
+        }
+        if ($result['skipped'] > 0) {
+            $message .= ", bỏ qua {$result['skipped']} dòng lỗi";
+        }
+
+        return redirect()
+            ->route('admin.ingredients.groups.import')
+            ->with('import_result', $result)
+            ->with($result['skipped'] > 0 ? 'error' : 'status', $message.'.');
     }
 
     public function store(IngredientGroupRequest $request): RedirectResponse
