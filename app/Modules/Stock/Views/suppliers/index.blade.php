@@ -31,6 +31,9 @@
             </p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            <a class="btn btn-soft" href="{{ route('admin.stock.suppliers.import') }}">
+                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
             <a class="btn btn-soft" href="{{ route('admin.stock.receipts.index') }}">
                 <i class="bi bi-box-arrow-in-down me-1"></i> Phiếu nhập
             </a>

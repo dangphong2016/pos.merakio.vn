@@ -7,9 +7,12 @@ use App\Modules\Audit\Support\ActivityLogger;
 use App\Modules\Stock\Models\StockReceipt;
 use App\Modules\Stock\Models\Supplier;
 use App\Modules\Stock\Requests\SupplierRequest;
+use App\Modules\Stock\Support\SupplierCsvImporter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Danh mục nhà cung cấp: nguồn chọn cho phiếu nhập kho.
@@ -65,6 +68,93 @@ class SupplierController extends Controller
         ]);
 
         return view('stock::suppliers.form', ['supplier' => $supplier]);
+    }
+
+    /** Trang nhập nhà cung cấp từ CSV (kèm tải file mẫu). */
+    public function importForm(): View
+    {
+        return view('stock::suppliers.import', [
+            'result' => session('import_result'),
+            'maxRows' => SupplierCsvImporter::MAX_ROWS,
+        ]);
+    }
+
+    /** Tải file CSV mẫu (UTF-8 BOM, dấu ";" để mở đúng trong Excel tiếng Việt). */
+    public function importTemplate(): StreamedResponse
+    {
+        $rows = [
+            ['NCC001', 'Công ty Trà Việt', 'Nguyễn Văn A', '0901234567', 'kinhdoanh@traviet.vn', '12 Nguyễn Trãi, Quận 1, TP.HCM', 'Trà khô, trà túi lọc', 'Đang bật'],
+            ['', 'Công ty Sữa Mộc Châu', 'Trần Thị B', '0987654321', '', '', 'Sữa đặc, sữa tươi', 'Đang bật'],
+            ['', 'Bao bì Xanh', 'Lê Văn C', '0912345678', 'baobixanh@example.com', 'KCN Tân Bình, TP.HCM', 'Ly, ống hút, túi giấy', 'Tạm ngưng'],
+        ];
+
+        $headers = SupplierCsvImporter::TEMPLATE_HEADERS;
+
+        return response()->streamDownload(function () use ($headers, $rows) {
+            echo "\xEF\xBB\xBF";
+
+            $out = fopen('php://output', 'w');
+            fputcsv($out, array_map('csv_cell', $headers), ';', '"', '');
+
+            foreach ($rows as $row) {
+                fputcsv($out, array_map('csv_cell', $row), ';', '"', '');
+            }
+
+            fclose($out);
+        }, 'mau-import-nha-cung-cap.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function importStore(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt', 'max:2048'],
+            'update_existing' => ['nullable', 'boolean'],
+        ], [
+            'file.required' => 'Vui lòng chọn file CSV cần nhập.',
+            'file.file' => 'File tải lên không hợp lệ.',
+            'file.extensions' => 'Chỉ chấp nhận file .csv hoặc .txt.',
+            'file.max' => 'File CSV tối đa 2 MB.',
+        ]);
+
+        $importer = new SupplierCsvImporter(updateExisting: $request->boolean('update_existing'));
+
+        try {
+            $result = $importer->import($validated['file']);
+        } catch (InvalidArgumentException $e) {
+            return back()
+                ->withErrors(['file' => $e->getMessage()])
+                ->withInput();
+        }
+
+        if ($result['created'] + $result['updated'] > 0) {
+            ActivityLogger::log(
+                'stock.supplier_import',
+                "Nhập CSV nhà cung cấp: {$result['created']} mới, {$result['updated']} cập nhật",
+                [
+                    'meta' => [
+                        'created' => $result['created'],
+                        'updated' => $result['updated'],
+                        'skipped' => $result['skipped'],
+                        'file' => $validated['file']->getClientOriginalName(),
+                    ],
+                ]
+            );
+        }
+
+        $message = "Đã nhập CSV: thêm mới {$result['created']} nhà cung cấp";
+        if ($result['updated'] > 0) {
+            $message .= ", cập nhật {$result['updated']}";
+        }
+        if ($result['skipped'] > 0) {
+            $message .= ", bỏ qua {$result['skipped']} dòng lỗi";
+        }
+
+        return redirect()
+            ->route('admin.stock.suppliers.import')
+            ->with('import_result', $result)
+            ->with($result['skipped'] > 0 ? 'error' : 'status', $message.'.');
     }
 
     public function store(SupplierRequest $request): RedirectResponse

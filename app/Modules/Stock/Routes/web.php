@@ -47,6 +47,10 @@ Route::middleware(['auth', 'admin.only'])
         Route::prefix('suppliers')
             ->name('suppliers.')
             ->group(function () {
+                Route::get('import', [SupplierController::class, 'importForm'])->name('import');
+                Route::get('import/template', [SupplierController::class, 'importTemplate'])->name('import.template');
+                Route::post('import', [SupplierController::class, 'importStore'])->name('import.store');
+
                 Route::get('/', [SupplierController::class, 'index'])->name('index');
                 Route::get('create', [SupplierController::class, 'create'])->name('create');
                 Route::post('/', [SupplierController::class, 'store'])->name('store');
