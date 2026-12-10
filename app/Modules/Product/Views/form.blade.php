@@ -369,7 +369,7 @@
                                     <header class="pd-recipes__head">
                                         <div>
                                             <h3><i class="bi bi-beaker me-1"></i> Công thức pha chế</h3>
-                                            <p>Định lượng nguyên liệu cho riêng biến thể này. Hệ thống tự quy đổi về đơn vị cơ sở để trừ kho và tính giá vốn.</p>
+                                            <p>Định lượng nguyên liệu cho riêng biến thể này. Gõ một phần tên hoặc mã để tìm nhanh nguyên liệu; hệ thống tự quy đổi về đơn vị cơ sở để trừ kho và tính giá vốn.</p>
                                         </div>
                                         <button type="button" class="btn btn-soft btn-sm" x-on:click="addRecipe(index)">
                                             <i class="bi bi-plus-lg me-1"></i> Thêm nguyên liệu
@@ -377,7 +377,7 @@
                                     </header>
 
                                     <div class="pd-recipe-head" aria-hidden="true">
-                                        <span>Nguyên liệu</span>
+                                        <span>Nguyên liệu (tìm theo tên/mã)</span>
                                         <span>Đơn vị</span>
                                         <span>Định lượng</span>
                                         <span class="text-end">Quy đổi</span>
@@ -386,15 +386,78 @@
 
                                     <template x-for="(recipe, rIndex) in variant.recipes" :key="recipe.uid">
                                         <div class="pd-recipe">
-                                            <select class="form-select"
-                                                    :name="'variants[' + index + '][recipes][' + rIndex + '][ingredient_id]'"
-                                                    x-model.number="recipe.ingredient_id"
-                                                    x-on:change="onIngredientChange(recipe)">
-                                                <option value="0">— Chọn nguyên liệu —</option>
-                                                @foreach ($ingredients as $item)
-                                                    <option value="{{ $item['id'] }}">{{ $item['name'] }} ({{ $item['code'] }})@if (! $item['active']) — tạm ẩn @endif</option>
-                                                @endforeach
-                                            </select>
+                                            <div class="pd-ingredient"
+                                                 :class="{ 'is-open': recipe.pickerOpen }"
+                                                 x-on:click.outside="closeIngredient(recipe)">
+                                                <div class="pd-ingredient__field">
+                                                    <i class="bi bi-search pd-ingredient__icon" aria-hidden="true"></i>
+                                                    <input type="text" class="form-control pd-ingredient__input"
+                                                           x-model="recipe.query"
+                                                           x-on:focus="openIngredient(recipe, $el)"
+                                                           x-on:click="openIngredient(recipe, $el)"
+                                                           x-on:input="onIngredientSearch(recipe, $event)"
+                                                           x-on:keydown.arrow-down.prevent="moveIngredientHighlight(recipe, 1, $el)"
+                                                           x-on:keydown.arrow-up.prevent="moveIngredientHighlight(recipe, -1, $el)"
+                                                           x-on:keydown.enter.prevent="chooseHighlightedIngredient(recipe)"
+                                                           x-on:keydown.escape.prevent="closeIngredient(recipe)"
+                                                           x-on:keydown.tab="closeIngredient(recipe)"
+                                                           placeholder="Nhập tên hoặc mã nguyên liệu…"
+                                                           autocomplete="off" spellcheck="false"
+                                                           role="combobox" aria-autocomplete="list"
+                                                           :aria-expanded="recipe.pickerOpen ? 'true' : 'false'">
+                                                    <button type="button" class="pd-ingredient__clear"
+                                                            x-show="recipe.query !== ''"
+                                                            x-on:click="clearIngredient(recipe, $el)"
+                                                            x-on:mousedown.prevent
+                                                            tabindex="-1" title="Bỏ chọn nguyên liệu">
+                                                        <i class="bi bi-x-lg"></i>
+                                                    </button>
+                                                </div>
+
+                                                <input type="hidden"
+                                                       :name="'variants[' + index + '][recipes][' + rIndex + '][ingredient_id]'"
+                                                       :value="recipe.ingredient_id">
+
+                                                <div class="pd-ingredient__menu" x-show="recipe.pickerOpen" x-cloak>
+                                                    <div class="pd-ingredient__menu-head">
+                                                        <span x-text="recipe.typing ? 'Kết quả tìm kiếm' : 'Chọn nguyên liệu'"></span>
+                                                        <span x-text="recipe.resultTotal + ' nguyên liệu'"></span>
+                                                    </div>
+
+                                                    <template x-for="(item, optionIndex) in recipe.results" :key="item.id">
+                                                        <button type="button" class="pd-ingredient__option"
+                                                                :class="{ 'is-active': optionIndex === recipe.highlight, 'is-selected': Number(recipe.ingredient_id) === Number(item.id) }"
+                                                                x-on:mousedown.prevent="chooseIngredient(recipe, item)"
+                                                                x-on:mouseenter="recipe.highlight = optionIndex">
+                                                            <span class="pd-ingredient__option-main">
+                                                                <span class="pd-ingredient__option-name" x-text="item.name"></span>
+                                                                <span class="pd-ingredient__option-code" x-text="item.code"></span>
+                                                                <span class="pd-ingredient__option-off" x-show="! item.active">tạm ẩn</span>
+                                                            </span>
+                                                            <span class="pd-ingredient__option-meta">
+                                                                <span x-text="item.unit_symbol"></span>
+                                                                <template x-if="item.group">
+                                                                    <span x-text="'· ' + item.group"></span>
+                                                                </template>
+                                                            </span>
+                                                        </button>
+                                                    </template>
+
+                                                    <div class="pd-ingredient__empty" x-show="recipe.results.length === 0">
+                                                        <i class="bi bi-search"></i>
+                                                        <span x-show="recipe.typing && recipe.query !== ''"
+                                                              x-text="'Không tìm thấy nguyên liệu khớp “' + recipe.query + '”.'"></span>
+                                                        <span x-show="! recipe.typing || recipe.query === ''">
+                                                            Chưa có nguyên liệu nào.
+                                                            <a href="{{ route('admin.ingredients.create') }}" target="_blank">Tạo nguyên liệu</a>.
+                                                        </span>
+                                                    </div>
+
+                                                    <div class="pd-ingredient__more"
+                                                         x-show="recipe.results.length > 0 && recipe.resultTotal > recipe.results.length"
+                                                         x-text="'Đang hiển thị ' + recipe.results.length + '/' + recipe.resultTotal + ' — nhập thêm để thu hẹp'"></div>
+                                                </div>
+                                            </div>
 
                                             <select class="form-select"
                                                     :name="'variants[' + index + '][recipes][' + rIndex + '][unit_id]'"
@@ -627,20 +690,48 @@
 <script>
     window.productForm = function (initial, ingredients, modifierGroups, isEdit) {
         var uid = 0;
+        var RESULT_LIMIT = 60;
+
+        // Chuẩn hoá tiếng Việt: bỏ dấu, đ→d, gộp khoảng trắng để gõ không dấu vẫn tìm được.
+        var normalizeText = function (value) {
+            return String(value == null ? '' : value)
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/\s+/g, ' ')
+                .trim();
+        };
 
         var ingredientMap = {};
         (ingredients || []).forEach(function (item) {
+            item._search = normalizeText((item.name || '') + ' ' + (item.code || ''));
             ingredientMap[Number(item.id)] = item;
         });
+
+        var ingredientLabel = function (id) {
+            var ingredient = ingredientMap[Number(id)];
+            if (!ingredient) return '';
+
+            return ingredient.name + (ingredient.code ? ' (' + ingredient.code + ')' : '');
+        };
 
         var selectedModifiers = (initial.modifier_ids || []).map(Number);
 
         var makeRecipe = function (recipe) {
+            var ingredientId = Number(recipe.ingredient_id) || 0;
+
             return {
                 uid: 'rcp-' + (++uid),
-                ingredient_id: Number(recipe.ingredient_id) || 0,
+                ingredient_id: ingredientId,
                 unit_id: Number(recipe.unit_id) || 0,
                 quantity: Number(recipe.quantity) || 0,
+                query: ingredientLabel(ingredientId),
+                typing: false,
+                pickerOpen: false,
+                highlight: 0,
+                results: [],
+                resultTotal: 0,
             };
         };
 
@@ -808,6 +899,157 @@
             },
 
             /* ------------------------------------------------- Công thức */
+
+            ingredientLabel(id) {
+                return ingredientLabel(id);
+            },
+
+            openIngredient(recipe, element) {
+                // Mỗi lúc chỉ mở một danh sách nguyên liệu để tránh chồng menu.
+                var self = this;
+
+                this.variants.forEach(function (variant) {
+                    (variant.recipes || []).forEach(function (other) {
+                        if (other !== recipe && other.pickerOpen) self.closeIngredient(other);
+                    });
+                });
+
+                recipe.pickerOpen = true;
+                recipe.highlight = 0;
+
+                if (!recipe.typing) {
+                    this.buildIngredientResults(recipe);
+                }
+
+                // Danh sách dài: cuộn tới nguyên liệu đang chọn để thấy ngay.
+                this.$nextTick(function () {
+                    var wrap = element && element.closest ? element.closest('.pd-ingredient') : null;
+                    var option = wrap ? wrap.querySelector('.pd-ingredient__option.is-selected') : null;
+
+                    if (option && option.scrollIntoView) {
+                        option.scrollIntoView({ block: 'nearest' });
+                    }
+                });
+            },
+
+            buildIngredientResults(recipe) {
+                var query = recipe.typing ? normalizeText(recipe.query) : '';
+                var list = [];
+
+                if (query === '') {
+                    list = this.ingredients.slice();
+                } else {
+                    this.ingredients.forEach(function (item) {
+                        if (item._search.indexOf(query) !== -1) list.push(item);
+                    });
+
+                    // Ưu tiên nguyên liệu bắt đầu bằng từ khoá, sau đó theo tên A→Z.
+                    list.sort(function (a, b) {
+                        var aStart = a._search.indexOf(query) === 0 ? 0 : 1;
+                        var bStart = b._search.indexOf(query) === 0 ? 0 : 1;
+
+                        if (aStart !== bStart) return aStart - bStart;
+
+                        return a.name.localeCompare(b.name, 'vi');
+                    });
+                }
+
+                recipe.resultTotal = list.length;
+                recipe.results = list.slice(0, RESULT_LIMIT);
+
+                // Mở danh sách khi đã có lựa chọn: đặt sẵn highlight vào dòng đang chọn.
+                recipe.highlight = 0;
+
+                if (!recipe.typing && recipe.ingredient_id) {
+                    var selectedId = Number(recipe.ingredient_id);
+                    var selectedIndex = recipe.results.findIndex(function (item) {
+                        return Number(item.id) === selectedId;
+                    });
+
+                    if (selectedIndex > -1) recipe.highlight = selectedIndex;
+                }
+            },
+
+            onIngredientSearch(recipe, event) {
+                recipe.query = event && event.target ? event.target.value : recipe.query;
+                recipe.typing = true;
+                recipe.pickerOpen = true;
+
+                this.buildIngredientResults(recipe);
+            },
+
+            clearIngredient(recipe, element) {
+                recipe.query = '';
+                recipe.typing = true;
+                recipe.ingredient_id = 0;
+                recipe.unit_id = 0;
+                recipe.pickerOpen = true;
+                this.buildIngredientResults(recipe);
+
+                // Giữ focus trong ô tìm kiếm để người dùng gõ tiếp ngay.
+                if (element && element.closest) {
+                    var input = element.closest('.pd-ingredient').querySelector('.pd-ingredient__input');
+                    if (input) input.focus();
+                }
+            },
+
+            closeIngredient(recipe) {
+                recipe.pickerOpen = false;
+                recipe.typing = false;
+                recipe.query = ingredientLabel(recipe.ingredient_id);
+                recipe.results = [];
+                recipe.resultTotal = 0;
+            },
+
+            chooseIngredient(recipe, item) {
+                if (!item) return;
+
+                recipe.ingredient_id = Number(item.id);
+                recipe.query = item.name + (item.code ? ' (' + item.code + ')' : '');
+                recipe.typing = false;
+                recipe.pickerOpen = false;
+                recipe.highlight = 0;
+                recipe.results = [];
+                recipe.resultTotal = 0;
+
+                this.onIngredientChange(recipe);
+            },
+
+            chooseHighlightedIngredient(recipe) {
+                if (!recipe.pickerOpen) {
+                    this.openIngredient(recipe);
+                    return;
+                }
+
+                var item = recipe.results[recipe.highlight] || recipe.results[0];
+
+                if (item) {
+                    this.chooseIngredient(recipe, item);
+                }
+            },
+
+            moveIngredientHighlight(recipe, delta, element) {
+                if (!recipe.pickerOpen) {
+                    this.openIngredient(recipe);
+                    return;
+                }
+
+                if (!recipe.results.length) return;
+
+                var total = recipe.results.length;
+                recipe.highlight = (Number(recipe.highlight) + delta + total) % total;
+
+                var index = recipe.highlight;
+
+                this.$nextTick(function () {
+                    var wrap = element && element.closest ? element.closest('.pd-ingredient') : null;
+                    var option = wrap ? wrap.querySelectorAll('.pd-ingredient__option')[index] : null;
+
+                    if (option && option.scrollIntoView) {
+                        option.scrollIntoView({ block: 'nearest' });
+                    }
+                });
+            },
 
             ingredient(id) {
                 return ingredientMap[Number(id)] || null;
@@ -989,13 +1231,26 @@
                             warnings.push('Biến thể "' + (label || '#' + (index + 1)) + '" chưa có nguyên liệu.');
                         }
 
+                        var usedIngredientIds = {};
+
                         variant.recipes.forEach(function (recipe) {
-                            if (!recipe.ingredient_id) {
+                            var ingredient = self.ingredient(recipe.ingredient_id);
+
+                            if (!recipe.ingredient_id || !ingredient) {
                                 warnings.push('Có dòng công thức của "' + (label || '#' + (index + 1)) + '" chưa chọn nguyên liệu.');
-                            } else if (!recipe.unit_id) {
+                                return;
+                            }
+
+                            if (usedIngredientIds[recipe.ingredient_id]) {
+                                warnings.push('Nguyên liệu "' + ingredient.name + '" bị lặp trong "' + (label || '#' + (index + 1)) + '".');
+                            }
+
+                            usedIngredientIds[recipe.ingredient_id] = true;
+
+                            if (!recipe.unit_id) {
                                 warnings.push('Có dòng công thức của "' + (label || '#' + (index + 1)) + '" chưa chọn đơn vị.');
                             } else if (!(Number(recipe.quantity) > 0)) {
-                                warnings.push('Định lượng của "' + self.ingredient(recipe.ingredient_id).name + '" phải lớn hơn 0.');
+                                warnings.push('Định lượng của "' + ingredient.name + '" phải lớn hơn 0.');
                             }
                         });
                     }
