@@ -26,6 +26,9 @@
             <a class="btn btn-soft" href="{{ route('admin.dining.index') }}">
                 <i class="bi bi-grid-3x3-gap me-1"></i> Sơ đồ bàn
             </a>
+            <a class="btn btn-soft" href="{{ route('admin.dining.areas.import') }}">
+                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
             <a class="btn btn-brand" href="{{ route('admin.dining.areas.create') }}">
                 <i class="bi bi-plus-lg me-1"></i> Tạo khu vực
             </a>

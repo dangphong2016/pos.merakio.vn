@@ -31,6 +31,10 @@ Route::middleware(['auth', 'admin.only'])
         Route::get('/', [DiningController::class, 'index'])->name('index');
 
         Route::prefix('areas')->name('areas.')->group(function () {
+            Route::get('import', [AreaController::class, 'importForm'])->name('import');
+            Route::get('import/template', [AreaController::class, 'importTemplate'])->name('import.template');
+            Route::post('import', [AreaController::class, 'importStore'])->name('import.store');
+
             Route::get('/', [AreaController::class, 'index'])->name('index');
             Route::get('create', [AreaController::class, 'create'])->name('create');
             Route::post('/', [AreaController::class, 'store'])->name('store');
