@@ -32,6 +32,10 @@ Route::middleware(['auth', 'admin.only'])
         Route::post('adjust', [InventoryController::class, 'adjust'])->name('adjust');
         Route::post('threshold', [InventoryController::class, 'threshold'])->name('threshold');
 
+        Route::get('receipts/import', [ReceiptController::class, 'importForm'])->name('receipts.import');
+        Route::get('receipts/import/template', [ReceiptController::class, 'importTemplate'])->name('receipts.import.template');
+        Route::post('receipts/import', [ReceiptController::class, 'importStore'])->name('receipts.import.store');
+
         Route::get('receipts', [ReceiptController::class, 'index'])->name('receipts.index');
         Route::get('receipts/create', [ReceiptController::class, 'create'])->name('receipts.create');
         Route::post('receipts', [ReceiptController::class, 'store'])->name('receipts.store');

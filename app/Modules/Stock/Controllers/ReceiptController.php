@@ -10,10 +10,13 @@ use App\Modules\Stock\Models\StockReceipt;
 use App\Modules\Stock\Models\Supplier;
 use App\Modules\Stock\Models\Warehouse;
 use App\Modules\Stock\Requests\StockReceiptRequest;
+use App\Modules\Stock\Support\StockReceiptCsvImporter;
 use App\Modules\Stock\Support\StockService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReceiptController extends Controller
 {
@@ -59,6 +62,170 @@ class ReceiptController extends Controller
     public function create(): View
     {
         return view('stock::receipts.form', $this->formData());
+    }
+
+    /** Trang nhập phiếu nhập kho từ CSV (kèm tải file mẫu). */
+    public function importForm(): View
+    {
+        return view('stock::receipts.import', [
+            'result' => session('import_result'),
+            'maxRows' => StockReceiptCsvImporter::MAX_ROWS,
+            'warehouses' => Warehouse::query()->where('is_active', true)->orderBy('name')->get(),
+            'suppliers' => Supplier::query()->where('is_active', true)->orderBy('name')->get(),
+            'defaultWarehouse' => Warehouse::default(),
+        ]);
+    }
+
+    /** Tải file CSV mẫu (UTF-8 BOM, dấu ";" để mở đúng trong Excel tiếng Việt). */
+    public function importTemplate(): StreamedResponse
+    {
+        $ingredient = Ingredient::query()
+            ->where('is_active', true)
+            ->with(['baseUnit', 'conversions.unit'])
+            ->orderBy('name')
+            ->first();
+
+        $rows = [];
+
+        if ($ingredient) {
+            $conversionUnit = $ingredient->conversions
+                ->first(fn ($conversion) => (int) $conversion->unit_id !== (int) $ingredient->unit_id);
+            $unitSymbol = $conversionUnit?->unit?->symbol ?? $ingredient->unitSymbol;
+
+            $rows[] = [
+                $ingredient->code,
+                $ingredient->name,
+                'Nguyên liệu',
+                $unitSymbol,
+                '25',
+                (string) (int) round(((float) $ingredient->reference_price) * max(1.0, (float) ($conversionUnit?->conversion_factor ?? 1))),
+                '',
+            ];
+        }
+
+        $product = Product::query()
+            ->where('type', Product::TYPE_DIRECT)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->first();
+
+        if ($product) {
+            $rows[] = [$product->code, $product->name, 'Sản phẩm', '', '50', '0', ''];
+        }
+
+        if ($rows === []) {
+            $rows[] = ['NL001', 'Đường trắng', 'Nguyên liệu', 'kg', '25', '25000', 'Nhập đợt đầu tuần'];
+        }
+
+        $headers = StockReceiptCsvImporter::TEMPLATE_HEADERS;
+
+        return response()->streamDownload(function () use ($headers, $rows) {
+            echo "\xEF\xBB\xBF";
+
+            $out = fopen('php://output', 'w');
+            fputcsv($out, array_map('csv_cell', $headers), ';', '"', '');
+
+            foreach ($rows as $row) {
+                fputcsv($out, array_map('csv_cell', $row), ';', '"', '');
+            }
+
+            fclose($out);
+        }, 'mau-import-phieu-nhap-kho.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function importStore(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt', 'max:2048'],
+            'warehouse_id' => ['required', 'integer', 'exists:warehouses,id'],
+            'supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
+            'receipt_date' => ['required', 'date', 'before_or_equal:today'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ], [
+            'file.required' => 'Vui lòng chọn file CSV cần nhập.',
+            'file.file' => 'File tải lên không hợp lệ.',
+            'file.extensions' => 'Chỉ chấp nhận file .csv hoặc .txt.',
+            'file.max' => 'File CSV tối đa 2 MB.',
+            'warehouse_id.required' => 'Vui lòng chọn kho nhập.',
+            'warehouse_id.exists' => 'Kho không tồn tại.',
+            'supplier_id.exists' => 'Nhà cung cấp không tồn tại.',
+            'receipt_date.required' => 'Vui lòng chọn ngày nhập.',
+            'receipt_date.before_or_equal' => 'Ngày nhập không được ở tương lai.',
+        ]);
+
+        $importer = new StockReceiptCsvImporter();
+
+        try {
+            $parsed = $importer->parse($validated['file']);
+        } catch (InvalidArgumentException $e) {
+            return back()
+                ->withErrors(['file' => $e->getMessage()])
+                ->withInput();
+        }
+
+        $result = [
+            'created' => 0,
+            'updated' => 0,
+            'skipped' => $parsed['skipped'],
+            'total' => $parsed['total'],
+            'errors' => $parsed['errors'],
+            'receipt_code' => null,
+        ];
+
+        // Phiếu nhập là chứng từ bất biến: còn dòng lỗi thì không lập phiếu
+        // (khác nhập danh mục nguyên liệu, nơi dòng hợp lệ vẫn được lưu).
+        if ($parsed['lines'] === [] || $parsed['skipped'] > 0) {
+            $message = $parsed['lines'] === []
+                ? 'Chưa có dòng hợp lệ nào trong file. Hãy sửa các dòng lỗi rồi tải lên lại.'
+                : "Phiếu chưa được lập: còn {$parsed['skipped']} dòng lỗi. Hãy sửa các dòng dưới rồi tải lên lại.";
+
+            return redirect()
+                ->route('admin.stock.receipts.import')
+                ->with('import_result', $result)
+                ->with('error', $message);
+        }
+
+        $data = [
+            'warehouse_id' => (int) $validated['warehouse_id'],
+            'supplier_id' => ! empty($validated['supplier_id']) ? (int) $validated['supplier_id'] : null,
+            'receipt_date' => $validated['receipt_date'],
+            'note' => $validated['note'] ?? null,
+            'created_by' => $request->user()?->id,
+            'lines' => $parsed['lines'],
+        ];
+
+        if (! empty($data['supplier_id'])) {
+            $data['supplier'] = Supplier::query()->whereKey($data['supplier_id'])->value('name');
+        }
+
+        $receipt = StockService::receive($data);
+
+        ActivityLogger::log(
+            'stock.receipt.import',
+            'Nhập CSV phiếu nhập kho '.$receipt->code.': '.$receipt->items->count().' dòng, tổng '
+                .vnd($receipt->total_amount),
+            [
+                'subject' => $receipt,
+                'amount' => (float) $receipt->total_amount,
+                'meta' => [
+                    'code' => $receipt->code,
+                    'items' => $receipt->items->count(),
+                    'total' => (float) $receipt->total_amount,
+                    'supplier' => $receipt->supplier_name,
+                    'file' => $validated['file']->getClientOriginalName(),
+                ],
+            ],
+        );
+
+        $result['created'] = 1;
+        $result['receipt_code'] = $receipt->code;
+
+        return redirect()
+            ->route('admin.stock.receipts.import')
+            ->with('import_result', $result)
+            ->with('status', "Đã lập phiếu nhập kho {$receipt->code} từ CSV: {$receipt->items->count()} dòng.");
     }
 
     public function store(StockReceiptRequest $request): RedirectResponse

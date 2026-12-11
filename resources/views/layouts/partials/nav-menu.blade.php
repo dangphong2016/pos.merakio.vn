@@ -184,6 +184,14 @@
                     'can' => 'admin',
                 ],
                 [
+                    'label' => 'Quản lý kho',
+                    'icon' => 'bi-building',
+                    'route' => 'admin.warehouses.index',
+                    'desc' => 'Danh mục kho chứa hàng',
+                    'match' => 'admin.warehouses.*',
+                    'can' => 'admin',
+                ],
+                [
                     'label' => 'Nhà cung cấp',
                     'icon' => 'bi-truck',
                     'route' => 'admin.stock.suppliers.index',
