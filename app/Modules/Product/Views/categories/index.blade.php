@@ -30,6 +30,9 @@
             <a class="btn btn-soft" href="{{ route('admin.products.index') }}">
                 <i class="bi bi-cup-straw me-1"></i> Sản phẩm
             </a>
+            <a class="btn btn-soft" href="{{ route('admin.products.categories.import') }}">
+                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
             <a class="btn btn-brand" href="{{ route('admin.products.categories.create') }}">
                 <i class="bi bi-plus-lg me-1"></i> Thêm danh mục
             </a>

@@ -64,6 +64,12 @@ class ActivityLog extends Model
     /** Kho hàng: phiếu nhập, phiếu xuất, điều chỉnh tồn và biến động kho. */
     public const CATEGORY_STOCK = 'stock';
 
+    /** Danh mục kho vật lý (warehouses) và nhà cung cấp đi kèm phiếu kho. */
+    public const CATEGORY_WAREHOUSE = 'warehouse';
+
+    /** Hồ sơ khách hàng và điểm tích lũy. */
+    public const CATEGORY_CUSTOMER = 'customer';
+
     public const CATEGORY_SYSTEM = 'system';
 
     /** @var array<string, array{label: string, icon: string}> */
@@ -80,6 +86,8 @@ class ActivityLog extends Model
         self::CATEGORY_INGREDIENT => ['label' => 'Kho nguyên liệu', 'icon' => 'bi-box-seam'],
         self::CATEGORY_PRODUCT => ['label' => 'Thực đơn', 'icon' => 'bi-cup-straw'],
         self::CATEGORY_STOCK => ['label' => 'Kho hàng', 'icon' => 'bi-boxes'],
+        self::CATEGORY_WAREHOUSE => ['label' => 'Danh mục kho', 'icon' => 'bi-building'],
+        self::CATEGORY_CUSTOMER => ['label' => 'Khách hàng', 'icon' => 'bi-person-heart'],
         self::CATEGORY_SYSTEM => ['label' => 'Hệ thống', 'icon' => 'bi-activity'],
     ];
 
@@ -101,6 +109,8 @@ class ActivityLog extends Model
         'auth.login' => ['Đăng nhập', self::CATEGORY_AUTH, 'bi-box-arrow-in-right', 'info'],
         'auth.login_failed' => ['Đăng nhập thất bại', self::CATEGORY_AUTH, 'bi-shield-exclamation', 'danger'],
         'auth.logout' => ['Đăng xuất', self::CATEGORY_AUTH, 'bi-box-arrow-right', 'muted'],
+        'auth.profile_name' => ['Đổi tên hiển thị', self::CATEGORY_AUTH, 'bi-person-gear', 'info'],
+        'auth.profile_password' => ['Đổi mật khẩu', self::CATEGORY_AUTH, 'bi-key', 'warning'],
 
         'order.create' => ['Tạo đơn', self::CATEGORY_ORDER, 'bi-plus-circle', 'success'],
         'order.qr' => ['Khách gọi món qua QR', self::CATEGORY_ORDER, 'bi-qr-code', 'success'],
@@ -108,6 +118,13 @@ class ActivityLog extends Model
         'order.item.update' => ['Sửa món', self::CATEGORY_ORDER, 'bi-pencil-square', 'info'],
         'order.item.remove' => ['Xóa món', self::CATEGORY_ORDER, 'bi-trash3', 'danger'],
         'order.discount' => ['Giảm giá', self::CATEGORY_ORDER, 'bi-percent', 'warning'],
+        'order.promotion.apply' => ['Áp dụng khuyến mãi', self::CATEGORY_ORDER, 'bi-ticket-perforated', 'success'],
+        'order.promotion.remove' => ['Bỏ khuyến mãi', self::CATEGORY_ORDER, 'bi-ticket-detailed', 'warning'],
+        'order.points' => ['Đổi điểm tích lũy', self::CATEGORY_ORDER, 'bi-stars', 'warning'],
+        'order.split' => ['Tách đơn', self::CATEGORY_ORDER, 'bi-scissors', 'info'],
+        'order.merge' => ['Gộp đơn', self::CATEGORY_ORDER, 'bi-diagram-2', 'info'],
+        'order.merge_undo' => ['Hoàn tác gộp đơn', self::CATEGORY_ORDER, 'bi-arrow-counterclockwise', 'warning'],
+        'order.stale_close' => ['Tự đóng đơn cũ', self::CATEGORY_ORDER, 'bi-alarm', 'warning'],
         'order.note' => ['Thông tin khách', self::CATEGORY_ORDER, 'bi-person-lines-fill', 'info'],
         'order.transfer' => ['Chuyển bàn', self::CATEGORY_ORDER, 'bi-arrow-left-right', 'info'],
         'order.confirm' => ['Gửi bếp', self::CATEGORY_ORDER, 'bi-send-check', 'success'],
@@ -148,6 +165,7 @@ class ActivityLog extends Model
         'area.update' => ['Sửa khu vực', self::CATEGORY_TABLE, 'bi-pencil-square', 'info'],
         'area.toggle' => ['Đổi trạng thái khu vực', self::CATEGORY_TABLE, 'bi-toggle-on', 'warning'],
         'area.destroy' => ['Xóa khu vực', self::CATEGORY_TABLE, 'bi-trash3', 'danger'],
+        'area.import' => ['Nhập CSV khu vực', self::CATEGORY_TABLE, 'bi-upload', 'success'],
         'table.create' => ['Tạo bàn', self::CATEGORY_TABLE, 'bi-plus-square', 'success'],
         'table.update' => ['Sửa bàn', self::CATEGORY_TABLE, 'bi-pencil-square', 'info'],
         'table.status' => ['Đổi trạng thái bàn', self::CATEGORY_TABLE, 'bi-bookmark', 'warning'],
@@ -155,6 +173,7 @@ class ActivityLog extends Model
         'table.destroy' => ['Xóa bàn', self::CATEGORY_TABLE, 'bi-trash3', 'danger'],
         'table.qr_print' => ['In mã QR bàn', self::CATEGORY_TABLE, 'bi-qr-code', 'print'],
         'table.qr_regenerate' => ['Tạo lại mã QR bàn', self::CATEGORY_TABLE, 'bi-arrow-repeat', 'warning'],
+        'table.import' => ['Nhập CSV bàn', self::CATEGORY_TABLE, 'bi-upload', 'success'],
 
         'ingredient.create' => ['Tạo nguyên liệu', self::CATEGORY_INGREDIENT, 'bi-plus-circle', 'success'],
         'ingredient.update' => ['Sửa nguyên liệu', self::CATEGORY_INGREDIENT, 'bi-pencil-square', 'info'],
@@ -167,6 +186,9 @@ class ActivityLog extends Model
         'ingredient.unit_create' => ['Tạo đơn vị tính', self::CATEGORY_INGREDIENT, 'bi-rulers', 'success'],
         'ingredient.unit_update' => ['Sửa đơn vị tính', self::CATEGORY_INGREDIENT, 'bi-rulers', 'info'],
         'ingredient.unit_destroy' => ['Xóa đơn vị tính', self::CATEGORY_INGREDIENT, 'bi-trash3', 'danger'],
+        'ingredient.import' => ['Nhập CSV nguyên liệu', self::CATEGORY_INGREDIENT, 'bi-upload', 'success'],
+        'ingredient.group_import' => ['Nhập CSV nhóm nguyên liệu', self::CATEGORY_INGREDIENT, 'bi-upload', 'success'],
+        'ingredient.unit_import' => ['Nhập CSV đơn vị tính', self::CATEGORY_INGREDIENT, 'bi-upload', 'success'],
 
         'product.create' => ['Tạo sản phẩm', self::CATEGORY_PRODUCT, 'bi-plus-circle', 'success'],
         'product.update' => ['Sửa sản phẩm', self::CATEGORY_PRODUCT, 'bi-pencil-square', 'info'],
@@ -181,8 +203,25 @@ class ActivityLog extends Model
         'product.category_destroy' => ['Xóa danh mục món', self::CATEGORY_PRODUCT, 'bi-trash3', 'danger'],
 
         'stock.receipt' => ['Lập phiếu nhập kho', self::CATEGORY_STOCK, 'bi-box-arrow-in-down', 'success'],
+        'stock.receipt.import' => ['Nhập CSV phiếu nhập kho', self::CATEGORY_STOCK, 'bi-upload', 'success'],
         'stock.issue' => ['Lập phiếu xuất kho', self::CATEGORY_STOCK, 'bi-box-arrow-up', 'warning'],
         'stock.adjust' => ['Điều chỉnh tồn kho', self::CATEGORY_STOCK, 'bi-sliders', 'info'],
+
+        'warehouse.create' => ['Tạo kho', self::CATEGORY_WAREHOUSE, 'bi-plus-circle', 'success'],
+        'warehouse.update' => ['Sửa kho', self::CATEGORY_WAREHOUSE, 'bi-pencil-square', 'info'],
+        'warehouse.status' => ['Đổi trạng thái kho', self::CATEGORY_WAREHOUSE, 'bi-toggle-on', 'warning'],
+        'warehouse.destroy' => ['Xóa kho', self::CATEGORY_WAREHOUSE, 'bi-trash3', 'danger'],
+        'warehouse.import' => ['Nhập CSV kho', self::CATEGORY_WAREHOUSE, 'bi-upload', 'success'],
+
+        'stock.supplier_create' => ['Tạo nhà cung cấp', self::CATEGORY_WAREHOUSE, 'bi-person-plus', 'success'],
+        'stock.supplier_update' => ['Sửa nhà cung cấp', self::CATEGORY_WAREHOUSE, 'bi-person-gear', 'info'],
+        'stock.supplier_status' => ['Đổi trạng thái nhà cung cấp', self::CATEGORY_WAREHOUSE, 'bi-toggle-on', 'warning'],
+        'stock.supplier_destroy' => ['Xóa nhà cung cấp', self::CATEGORY_WAREHOUSE, 'bi-person-dash', 'danger'],
+        'stock.supplier_import' => ['Nhập CSV nhà cung cấp', self::CATEGORY_WAREHOUSE, 'bi-upload', 'success'],
+
+        'customer.create' => ['Tạo hồ sơ khách hàng', self::CATEGORY_CUSTOMER, 'bi-person-plus', 'success'],
+        'customer.update' => ['Sửa hồ sơ khách hàng', self::CATEGORY_CUSTOMER, 'bi-pencil-square', 'info'],
+        'customer.points' => ['Cộng/trừ điểm khách', self::CATEGORY_CUSTOMER, 'bi-stars', 'warning'],
 
         'settings.update' => ['Cập nhật cấu hình', self::CATEGORY_SYSTEM, 'bi-sliders', 'info'],
         'settings.reset' => ['Khôi phục mặc định cấu hình', self::CATEGORY_SYSTEM, 'bi-arrow-counterclockwise', 'warning'],
@@ -232,6 +271,18 @@ class ActivityLog extends Model
         'counted' => 'Kiểm đếm',
         'expected' => 'Dự kiến',
         'difference' => 'Chênh lệch',
+        'created' => 'Mới thêm',
+        'updated' => 'Đã cập nhật',
+        'skipped' => 'Bỏ qua',
+        'file' => 'File',
+        'area' => 'Khu vực',
+        'table' => 'Bàn',
+        'points' => 'Điểm',
+        'points_discount' => 'Giảm từ điểm',
+        'balance_after' => 'Số dư điểm sau',
+        'before' => 'Trước',
+        'after' => 'Sau',
+        'closed' => 'Đã đóng',
     ];
 
     public $timestamps = false;

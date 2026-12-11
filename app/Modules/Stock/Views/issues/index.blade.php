@@ -40,6 +40,9 @@
             <a class="btn btn-soft" href="{{ route('admin.stock.inventory') }}">
                 <i class="bi bi-boxes me-1"></i> Tồn kho
             </a>
+            <a class="btn btn-soft" href="{{ route('admin.stock.issues.import') }}">
+                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
             <a class="btn btn-brand" href="{{ route('admin.stock.issues.create') }}">
                 <i class="bi bi-plus-lg me-1"></i> Lập phiếu xuất
             </a>
@@ -170,9 +173,14 @@
                     <i class="bi bi-arrow-counterclockwise me-1"></i> Xóa bộ lọc
                 </a>
             @else
-                <a class="btn btn-brand" href="{{ route('admin.stock.issues.create') }}">
-                    <i class="bi bi-plus-lg me-1"></i> Lập phiếu xuất
-                </a>
+                <div class="d-flex gap-2 justify-content-center flex-wrap">
+                    <a class="btn btn-brand" href="{{ route('admin.stock.issues.create') }}">
+                        <i class="bi bi-plus-lg me-1"></i> Lập phiếu xuất
+                    </a>
+                    <a class="btn btn-soft" href="{{ route('admin.stock.issues.import') }}">
+                        <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+                    </a>
+                </div>
             @endif
         </section>
     @else

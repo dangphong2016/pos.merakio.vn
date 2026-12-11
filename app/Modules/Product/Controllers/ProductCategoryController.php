@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Modules\Audit\Support\ActivityLogger;
 use App\Modules\Order\Models\ProductCategory;
 use App\Modules\Product\Requests\ProductCategoryRequest;
+use App\Modules\Product\Support\ProductCategoryCsvImporter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Quản lý danh mục món (Trà sữa, Cà phê, Topping…) cho menu POS và menu QR. */
 class ProductCategoryController extends Controller
@@ -65,6 +68,95 @@ class ProductCategoryController extends Controller
         ]);
 
         return view('product::categories.form', ['category' => $category]);
+    }
+
+    /** Trang nhập danh mục món từ CSV (kèm tải file mẫu). */
+    public function importForm(): View
+    {
+        return view('product::categories.import', [
+            'result' => session('import_result'),
+            'maxRows' => ProductCategoryCsvImporter::MAX_ROWS,
+        ]);
+    }
+
+    /** Tải file CSV mẫu (UTF-8 BOM, dấu ";" để mở đúng trong Excel tiếng Việt). */
+    public function importTemplate(): StreamedResponse
+    {
+        $rows = [
+            ['', 'Trà sữa', 'Trà sữa truyền thống, trà sữa trân châu', '1', 'Đang hoạt động'],
+            ['', 'Cà phê', 'Cà phê Việt Nam và cà phê máy', '2', 'Đang hoạt động'],
+            ['', 'Topping', 'Trân châu, thạch, pudding…', '3', 'Tạm ẩn'],
+        ];
+
+        $headers = ProductCategoryCsvImporter::TEMPLATE_HEADERS;
+
+        return response()->streamDownload(function () use ($headers, $rows) {
+            echo "\xEF\xBB\xBF";
+
+            $out = fopen('php://output', 'w');
+            fputcsv($out, array_map('csv_cell', $headers), ';', '"', '');
+
+            foreach ($rows as $row) {
+                fputcsv($out, array_map('csv_cell', $row), ';', '"', '');
+            }
+
+            fclose($out);
+        }, 'mau-import-danh-muc-mon.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function importStore(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt', 'max:2048'],
+            'update_existing' => ['nullable', 'boolean'],
+        ], [
+            'file.required' => 'Vui lòng chọn file CSV cần nhập.',
+            'file.file' => 'File tải lên không hợp lệ.',
+            'file.extensions' => 'Chỉ chấp nhận file .csv hoặc .txt.',
+            'file.max' => 'File CSV tối đa 2 MB.',
+        ]);
+
+        $importer = new ProductCategoryCsvImporter(
+            updateExisting: $request->boolean('update_existing'),
+        );
+
+        try {
+            $result = $importer->import($validated['file']);
+        } catch (InvalidArgumentException $e) {
+            return back()
+                ->withErrors(['file' => $e->getMessage()])
+                ->withInput();
+        }
+
+        if ($result['created'] + $result['updated'] > 0) {
+            ActivityLogger::log(
+                'product.category_import',
+                "Nhập CSV danh mục món: {$result['created']} mới, {$result['updated']} cập nhật",
+                [
+                    'meta' => [
+                        'created' => $result['created'],
+                        'updated' => $result['updated'],
+                        'skipped' => $result['skipped'],
+                        'file' => $validated['file']->getClientOriginalName(),
+                    ],
+                ]
+            );
+        }
+
+        $message = "Đã nhập CSV: thêm mới {$result['created']} danh mục";
+        if ($result['updated'] > 0) {
+            $message .= ", cập nhật {$result['updated']}";
+        }
+        if ($result['skipped'] > 0) {
+            $message .= ", bỏ qua {$result['skipped']} dòng lỗi";
+        }
+
+        return redirect()
+            ->route('admin.products.categories.import')
+            ->with('import_result', $result)
+            ->with($result['skipped'] > 0 ? 'error' : 'status', $message.'.');
     }
 
     public function store(ProductCategoryRequest $request): RedirectResponse

@@ -41,6 +41,10 @@ Route::middleware(['auth', 'admin.only'])
         Route::post('receipts', [ReceiptController::class, 'store'])->name('receipts.store');
         Route::get('receipts/{receipt}', [ReceiptController::class, 'show'])->name('receipts.show');
 
+        Route::get('issues/import', [IssueController::class, 'importForm'])->name('issues.import');
+        Route::get('issues/import/template', [IssueController::class, 'importTemplate'])->name('issues.import.template');
+        Route::post('issues/import', [IssueController::class, 'importStore'])->name('issues.import.store');
+
         Route::get('issues', [IssueController::class, 'index'])->name('issues.index');
         Route::get('issues/create', [IssueController::class, 'create'])->name('issues.create');
         Route::post('issues', [IssueController::class, 'store'])->name('issues.store');

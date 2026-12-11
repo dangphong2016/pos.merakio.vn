@@ -64,11 +64,18 @@
             <div class="st-error">{{ $errors->first($key) }}</div>
         @endif
     @elseif ($type === 'select')
+        @php
+            $selectOptions = \App\Modules\Setting\Support\Settings::optionsFor($key) ?? ($field['options'] ?? []);
+            $selectValue = (string) ($current ?? '');
+        @endphp
         <label class="st-label" for="{{ $id }}">{{ $labelText }}</label>
         <select class="form-select st-select {{ $invalid ? 'is-invalid' : '' }}" id="{{ $id }}" name="{{ $key }}">
-            @foreach ($field['options'] ?? [] as $optValue => $optLabel)
-                <option value="{{ $optValue }}" @selected((string) $current === (string) $optValue)>{{ $optLabel }}</option>
+            @foreach ($selectOptions as $optValue => $optLabel)
+                <option value="{{ $optValue }}" @selected($selectValue === (string) $optValue)>{{ $optLabel }}</option>
             @endforeach
+            @if (! array_key_exists($selectValue, $selectOptions) && $selectValue !== '')
+                <option value="{{ $selectValue }}" selected>#{{ $selectValue }} (đã không còn hoạt động)</option>
+            @endif
         </select>
         @if (! empty($field['hint']))
             <div class="st-hint">{{ $field['hint'] }}</div>

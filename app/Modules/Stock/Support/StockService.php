@@ -171,7 +171,7 @@ final class StockService
                 : self::productLine($itemId, abs($delta), 0.0, null, true);
 
             $meta = [
-                'warehouse_id' => $warehouseId ?? Warehouse::default()?->id,
+                'warehouse_id' => $warehouseId ?? Warehouse::defaultId(),
                 'source' => StockMovement::SOURCE_ADJUST,
                 'source_type' => null,
                 'source_id' => null,
@@ -203,13 +203,19 @@ final class StockService
      * Trừ kho khi thanh toán đơn: direct trừ sản phẩm, recipe trừ từng nguyên
      * liệu theo công thức. Không chặn bán khi thiếu tồn — chỉ ghi nhận để cảnh
      * báo, tránh làm gián đoạn quầy.
-     */
-    /**
+     *
+     * Mọi bút toán bán hàng đều ghi warehouse_id = kho mặc định của POS
+     * (Cài đặt → Kho & nguyên liệu; xem Warehouse::default()).
+     *
      * @return array<int, array{label: string, unit: string, state: string, before: float, after: float}>
      *         Các mặt hàng vừa chạm ngưỡng / hết hàng do đơn này.
      */
-    public static function deductForOrder(Order $order): array
+    public static function deductForOrder(Order $order, ?int $warehouseId = null): array
     {
+        if (! (bool) config('pos.stock.auto_deduct', true)) {
+            return [];
+        }
+
         $already = StockMovement::query()
             ->where('source', StockMovement::SOURCE_SALE)
             ->where('source_type', 'Order')
@@ -222,7 +228,9 @@ final class StockService
 
         $order->loadMissing(['items.product', 'items.variant.recipes.ingredient']);
 
-        return DB::transaction(function () use ($order) {
+        $saleWarehouseId = $warehouseId ?? Warehouse::defaultId();
+
+        return DB::transaction(function () use ($order, $saleWarehouseId) {
             $affected = [];
 
             foreach ($order->items as $item) {
@@ -241,6 +249,7 @@ final class StockService
                 if ($product->isDirect()) {
                     $line = self::productLine($product->id, $quantity, 0.0, null, true);
                     $movement = self::applyOutgoing($line, [
+                        'warehouse_id' => $saleWarehouseId,
                         'source' => StockMovement::SOURCE_SALE,
                         'source_type' => 'Order',
                         'source_id' => $order->id,
@@ -286,6 +295,7 @@ final class StockService
                     );
 
                     $movement = self::applyOutgoing($line, [
+                        'warehouse_id' => $saleWarehouseId,
                         'source' => StockMovement::SOURCE_SALE,
                         'source_type' => 'Order',
                         'source_id' => $order->id,
@@ -327,8 +337,11 @@ final class StockService
     /**
      * Hoàn kho khi đơn được hoàn tiền toàn bộ: direct cộng lại sản phẩm, recipe
      * cộng lại từng nguyên liệu theo công thức.
+     *
+     * Hàng hoàn nhập lại đúng kho mặc định của POS hiện tại (cùng kho đã xuất
+     * khi bán, trừ khi quản lý đã đổi cấu hình kho sau khi bán đơn đó).
      */
-    public static function restockOrder(Order $order, ?string $refundCode = null): void
+    public static function restockOrder(Order $order, ?string $refundCode = null, ?int $warehouseId = null): void
     {
         $already = StockMovement::query()
             ->where('source', StockMovement::SOURCE_REFUND)
@@ -342,7 +355,9 @@ final class StockService
 
         $order->loadMissing(['items.product', 'items.variant.recipes.ingredient']);
 
-        DB::transaction(function () use ($order, $refundCode) {
+        $refundWarehouseId = $warehouseId ?? Warehouse::defaultId();
+
+        DB::transaction(function () use ($order, $refundCode, $refundWarehouseId) {
             foreach ($order->items as $item) {
                 $quantity = (float) $item->quantity;
 
@@ -362,6 +377,7 @@ final class StockService
                     $line = self::productLine($product->id, $quantity, 0.0, null, true);
 
                     self::applyIncoming($line, [
+                        'warehouse_id' => $refundWarehouseId,
                         'source' => StockMovement::SOURCE_REFUND,
                         'source_type' => 'Order',
                         'source_id' => $order->id,
@@ -399,6 +415,7 @@ final class StockService
                     );
 
                     self::applyIncoming($line, [
+                        'warehouse_id' => $refundWarehouseId,
                         'source' => StockMovement::SOURCE_REFUND,
                         'source_type' => 'Order',
                         'source_id' => $order->id,

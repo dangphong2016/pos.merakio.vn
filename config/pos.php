@@ -57,4 +57,17 @@ return [
         'rate' => (float) env('POS_VAT_RATE', 8),
         'included' => (bool) env('POS_PRICES_INCLUDE_VAT', true),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Kho mặc định khi bán hàng
+    |--------------------------------------------------------------------------
+    | Kho (warehouses.id) mà POS xuất sản phẩm/nguyên liệu vào khi thanh toán
+    | thành công và nhập lại khi hoàn trả. Đặt tại Cài đặt → Kho & nguyên liệu.
+    | Null = kho đang hoạt động đầu tiên (hành vi cũ).
+    */
+    'stock' => [
+        'default_warehouse_id' => ($v = env('POS_DEFAULT_WAREHOUSE_ID')) !== null && $v !== '' ? (int) $v : null,
+        'auto_deduct' => (bool) env('POS_STOCK_AUTO_DEDUCT', true),
+    ],
 ];

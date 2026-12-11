@@ -114,6 +114,18 @@ final class Settings
     }
 
     /**
+     * Danh sách lựa chọn động cho một field (ví dụ danh sách kho), nếu có.
+     *
+     * @return array<string, string>|null
+     */
+    public static function optionsFor(string $key): ?array
+    {
+        $field = SettingSchema::field($key);
+
+        return $field ? SettingSchema::dynamicOptions($field) : null;
+    }
+
+    /**
      * Ghi một loạt giá trị. Giá trị null = xoá ghi đè (quay về mặc định).
      *
      * @param  array<string, string|null>  $values
@@ -203,7 +215,17 @@ final class Settings
                 continue;
             }
 
-            config([$path => self::castForConfig($field, $values[$key])]);
+            $value = $values[$key];
+
+            // Field có chọn "trống = mặc định hệ thống" (kho mặc định POS):
+            // giá trị rỗng phải ghi null vào config thay vì chuỗi rỗng.
+            if ($value === '' && ! empty($field['empty_option'])) {
+                config([$path => null]);
+
+                continue;
+            }
+
+            config([$path => self::castForConfig($field, $value)]);
         }
     }
 

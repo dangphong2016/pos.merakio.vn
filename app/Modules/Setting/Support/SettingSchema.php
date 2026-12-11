@@ -316,6 +316,12 @@ final class SettingSchema
                 'desc' => 'Ngưỡng cảnh báo tồn kho và quy tắc trừ kho khi bán hàng.',
                 'fields' => [
                     [
+                        'key' => 'stock_default_warehouse_id', 'label' => 'Kho mặc định của POS', 'type' => self::TYPE_SELECT,
+                        'col' => 'col-12', 'config' => 'pos.stock.default_warehouse_id',
+                        'options_provider' => 'warehouses', 'empty_option' => 'Tự động — kho đang hoạt động đầu tiên',
+                        'hint' => 'Khi bán hàng thành công, sản phẩm bán trực tiếp và nguyên liệu trong công thức sẽ xuất từ kho này (ghi vào lịch sử kho). Hoàn trả đơn cũng nhập lại vào kho này. Để trống nếu hệ thống tự chọn kho đang hoạt động đầu tiên.',
+                    ],
+                    [
                         'key' => 'stock_low_threshold_percent', 'label' => 'Ngưỡng cảnh báo sắp hết (%)',
                         'type' => self::TYPE_PERCENT, 'default' => '20', 'min' => 0, 'max' => 100, 'col' => 'col-md-4',
                         'hint' => 'Tồn kho thấp hơn % này so với định mức sẽ được đánh dấu "sắp hết".',
@@ -326,7 +332,7 @@ final class SettingSchema
                     ],
                     [
                         'key' => 'stock_auto_deduct', 'label' => 'Tự trừ kho khi thanh toán', 'type' => self::TYPE_TOGGLE,
-                        'default' => '1', 'col' => 'col-md-4',
+                        'default' => '1', 'col' => 'col-md-4', 'config' => 'pos.stock.auto_deduct',
                     ],
                     [
                         'key' => 'stock_check_before_order', 'label' => 'Cảnh báo khi thêm món vượt tồn kho',
@@ -513,9 +519,9 @@ final class SettingSchema
                     'keys' => ['stock_low_threshold_percent', 'stock_allow_negative', 'stock_check_before_order'],
                 ],
                 'flow' => [
-                    'title' => 'Trừ kho & chứng từ',
-                    'desc' => 'Tự trừ kho khi bán và tiền tố phiếu nhập/xuất.',
-                    'keys' => ['stock_auto_deduct', 'stock_receipt_prefix', 'stock_issue_prefix'],
+                    'title' => 'Kho bán hàng & chứng từ',
+                    'desc' => 'Kho xuất khi bán, tự trừ kho và tiền tố phiếu nhập/xuất.',
+                    'keys' => ['stock_default_warehouse_id', 'stock_auto_deduct', 'stock_receipt_prefix', 'stock_issue_prefix'],
                 ],
             ],
             'theme' => [
@@ -633,7 +639,12 @@ final class SettingSchema
                 break;
 
             case self::TYPE_SELECT:
-                $rules[] = 'in:'.implode(',', array_keys($field['options'] ?? []));
+                if (! empty($field['options_provider'])) {
+                    $rules[] = 'integer';
+                    $rules[] = 'exists:'.self::tableForOptionsProvider((string) $field['options_provider']).',id';
+                } else {
+                    $rules[] = 'in:'.implode(',', array_keys($field['options'] ?? []));
+                }
                 break;
 
             case self::TYPE_IMAGE:
@@ -722,5 +733,52 @@ final class SettingSchema
     public static function defaultValue(array $field): ?string
     {
         return isset($field['default']) ? (string) $field['default'] : null;
+    }
+
+    /** Bảng tra cứu của một options_provider động (chỉ danh mục hệ thống cố định). */
+    public static function tableForOptionsProvider(string $provider): string
+    {
+        return match ($provider) {
+            'warehouses' => 'warehouses',
+            default => throw new \InvalidArgumentException("options_provider không hỗ trợ: {$provider}"),
+        };
+    }
+
+    /**
+     * Danh sách lựa chọn động cho field select (value => label), nếu có.
+     *
+     * @return array<string, string>|null
+     */
+    public static function dynamicOptions(array $field): ?array
+    {
+        $provider = $field['options_provider'] ?? null;
+
+        if ($provider === null) {
+            return null;
+        }
+
+        $table = self::tableForOptionsProvider((string) $provider);
+
+        try {
+            $rows = \Illuminate\Support\Facades\DB::table($table)
+                ->where('is_active', true)
+                ->orderBy('id')
+                ->get(['id', 'code', 'name']);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $options = [];
+
+        if (! empty($field['empty_option'])) {
+            $options[''] = (string) $field['empty_option'];
+        }
+
+        foreach ($rows as $row) {
+            $label = trim(((string) ($row->code ?? '')).' — '.((string) ($row->name ?? '')));
+            $options[(string) $row->id] = $label !== '' && $label !== '—' ? $label : (string) $row->id;
+        }
+
+        return $options;
     }
 }

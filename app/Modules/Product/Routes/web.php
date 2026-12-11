@@ -13,6 +13,10 @@ Route::middleware(['auth', 'admin.only'])
     ->name('admin.products.')
     ->group(function () {
         Route::prefix('categories')->name('categories.')->group(function () {
+            Route::get('import', [ProductCategoryController::class, 'importForm'])->name('import');
+            Route::get('import/template', [ProductCategoryController::class, 'importTemplate'])->name('import.template');
+            Route::post('import', [ProductCategoryController::class, 'importStore'])->name('import.store');
+
             Route::get('/', [ProductCategoryController::class, 'index'])->name('index');
             Route::get('create', [ProductCategoryController::class, 'create'])->name('create');
             Route::post('/', [ProductCategoryController::class, 'store'])->name('store');
