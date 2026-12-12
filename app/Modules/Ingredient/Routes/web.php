@@ -44,6 +44,7 @@ Route::middleware(['auth', 'admin.only'])
             Route::delete('{unit}', [UnitController::class, 'destroy'])->name('destroy');
         });
 
+        Route::get('export', [IngredientController::class, 'export'])->name('export');
         Route::get('/', [IngredientController::class, 'index'])->name('index');
         Route::get('create', [IngredientController::class, 'create'])->name('create');
         Route::post('/', [IngredientController::class, 'store'])->name('store');

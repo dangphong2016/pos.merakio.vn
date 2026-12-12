@@ -35,14 +35,19 @@
             </p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <a class="btn btn-soft" href="{{ route('admin.ingredients.import') }}">
-                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
-            </a>
             <a class="btn btn-soft" href="{{ route('admin.ingredients.groups.index') }}">
                 <i class="bi bi-collection me-1"></i> Nhóm nguyên liệu
             </a>
             <a class="btn btn-soft" href="{{ route('admin.ingredients.units.index') }}">
                 <i class="bi bi-rulers me-1"></i> Đơn vị tính
+            </a>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
+            <a class="btn btn-brand" href="{{ route('admin.ingredients.import') }}">
+                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
+            <a class="btn btn-brand" href="{{ route('admin.ingredients.export', array_filter(request()->query(), fn ($value) => $value !== '' && $value !== null)) }}">
+                <i class="bi bi-download me-1"></i> Xuất CSV
             </a>
             <a class="btn btn-brand" href="{{ route('admin.ingredients.create') }}">
                 <i class="bi bi-plus-lg me-1"></i> Thêm nguyên liệu

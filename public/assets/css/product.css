@@ -619,6 +619,16 @@
     margin-top: 14px;
 }
 
+/* Reset margin xếp chồng cho field nằm trong grid 2 cột để hai cột thẳng hàng. */
+.pd-field-grid > .pd-field + .pd-field {
+    margin-top: 0;
+}
+
+/* Control trong cùng hàng cao bằng nhau (khớp .form-control/.form-select 46px của pos.css). */
+.pd-field-grid .pd-switch {
+    min-height: 46px;
+}
+
 .pd-field {
     display: flex;
     flex-direction: column;

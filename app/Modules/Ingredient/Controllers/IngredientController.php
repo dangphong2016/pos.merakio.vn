@@ -11,6 +11,7 @@ use App\Modules\Ingredient\Models\Unit;
 use App\Modules\Ingredient\Requests\IngredientRequest;
 use App\Modules\Ingredient\Support\IngredientCsvImporter;
 use App\Modules\Stock\Models\StockMovement;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,38 +27,14 @@ class IngredientController extends Controller
 {
     private const PER_PAGE = 15;
 
+    /** Max rows streamed to CSV so a wide-open filter cannot exhaust memory/time. */
+    private const EXPORT_LIMIT = 20000;
+
     public function index(Request $request): View
     {
-        $filters = [
-            'q' => trim((string) $request->query('q', '')),
-            'group' => (int) $request->query('group', 0),
-            'state' => (string) $request->query('state', ''),
-            'sort' => (string) $request->query('sort', 'name'),
-        ];
+        $filters = $this->filters($request);
 
-        $query = Ingredient::query()
-            ->with(['group', 'baseUnit', 'conversions.unit'])
-            ->when($filters['q'] !== '', function ($query) use ($filters) {
-                $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['q']).'%';
-
-                $query->where(function ($inner) use ($like) {
-                    $inner->where('name', 'like', $like)->orWhere('code', 'like', $like);
-                });
-            })
-            ->when($filters['group'] > 0, fn ($query) => $query->where('ingredient_group_id', $filters['group']))
-            ->when($filters['state'] === 'active', fn ($query) => $query->where('is_active', true))
-            ->when($filters['state'] === 'inactive', fn ($query) => $query->where('is_active', false))
-            ->when($filters['state'] === 'out', fn ($query) => $query->where('stock_quantity', '<=', 0));
-
-        $query = match ($filters['sort']) {
-            'newest' => $query->orderByDesc('created_at')->orderByDesc('id'),
-            'stock' => $query->orderByDesc('stock_quantity'),
-            'price' => $query->orderByDesc('reference_price'),
-            'code' => $query->orderBy('code'),
-            default => $query->orderBy('name'),
-        };
-
-        $ingredients = $query->paginate(self::PER_PAGE)->withQueryString();
+        $ingredients = $this->buildQuery($filters)->paginate(self::PER_PAGE)->withQueryString();
 
         $stats = [
             'total' => Ingredient::query()->count(),
@@ -74,6 +51,99 @@ class IngredientController extends Controller
             'filters' => $filters,
             'stats' => $stats,
         ]);
+    }
+
+    /**
+     * CSV export of the current filter (UTF-8 BOM + ";" for Vietnamese Excel).
+     *
+     * Đúng 10 cột của IngredientCsvImporter (TEMPLATE_HEADERS) nên file xuất ra
+     * nhập lại được qua trang Nhập CSV: một dòng cho mỗi nguyên liệu, cột
+     * "Quy đổi đơn vị" nối các dòng quy đổi ngoài đơn vị cơ sở theo dạng
+     * "kg=1000; bao=25000".
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        $query = $this->buildQuery($this->filters($request))->limit(self::EXPORT_LIMIT);
+
+        $filename = 'nguyen-lieu-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($query) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+
+            fputcsv($out, array_map('csv_cell', IngredientCsvImporter::TEMPLATE_HEADERS), ';');
+
+            foreach ($query->cursor() as $ingredient) {
+                $conversions = $ingredient->conversions
+                    ->reject(fn ($conversion) => (int) $conversion->unit_id === (int) $ingredient->unit_id)
+                    ->map(function ($conversion) {
+                        $symbol = trim((string) ($conversion->unit?->symbol ?? ''));
+                        $factor = rtrim(rtrim(number_format((float) $conversion->conversion_factor, 4, '.', ''), '0'), '.');
+
+                        return $symbol !== '' ? $symbol.'='.$factor : '';
+                    })
+                    ->filter(fn ($line) => $line !== '')
+                    ->implode('; ');
+
+                fputcsv($out, [
+                    csv_cell($ingredient->code),
+                    csv_cell($ingredient->name),
+                    csv_cell($ingredient->group?->name),
+                    csv_cell($ingredient->baseUnit?->symbol),
+                    (float) $ingredient->reference_price,
+                    round((float) $ingredient->stock_quantity, 4),
+                    round((float) $ingredient->low_stock_threshold, 4),
+                    csv_cell($ingredient->is_active ? 'Đang dùng' : 'Tạm ẩn'),
+                    csv_cell($ingredient->note),
+                    csv_cell($conversions),
+                ], ';');
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * Resolve filters from the query string.
+     *
+     * @return array{q: string, group: int, state: string, sort: string}
+     */
+    private function filters(Request $request): array
+    {
+        return [
+            'q' => trim((string) $request->query('q', '')),
+            'group' => (int) $request->query('group', 0),
+            'state' => (string) $request->query('state', ''),
+            'sort' => (string) $request->query('sort', 'name'),
+        ];
+    }
+
+    /** @param  array{q: string, group: int, state: string, sort: string}  $filters */
+    private function buildQuery(array $filters): Builder
+    {
+        $query = Ingredient::query()
+            ->with(['group', 'baseUnit', 'conversions.unit'])
+            ->when($filters['q'] !== '', function ($query) use ($filters) {
+                $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['q']).'%';
+
+                $query->where(function ($inner) use ($like) {
+                    $inner->where('name', 'like', $like)->orWhere('code', 'like', $like);
+                });
+            })
+            ->when($filters['group'] > 0, fn ($query) => $query->where('ingredient_group_id', $filters['group']))
+            ->when($filters['state'] === 'active', fn ($query) => $query->where('is_active', true))
+            ->when($filters['state'] === 'inactive', fn ($query) => $query->where('is_active', false))
+            ->when($filters['state'] === 'out', fn ($query) => $query->where('stock_quantity', '<=', 0));
+
+        return match ($filters['sort']) {
+            'newest' => $query->orderByDesc('created_at')->orderByDesc('id'),
+            'stock' => $query->orderByDesc('stock_quantity'),
+            'price' => $query->orderByDesc('reference_price'),
+            'code' => $query->orderBy('code'),
+            default => $query->orderBy('name'),
+        };
     }
 
     public function create(): View

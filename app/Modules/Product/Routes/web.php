@@ -12,6 +12,10 @@ Route::middleware(['auth', 'admin.only'])
     ->prefix('admin/products')
     ->name('admin.products.')
     ->group(function () {
+        Route::get('import', [ProductController::class, 'importForm'])->name('import');
+        Route::get('import/template', [ProductController::class, 'importTemplate'])->name('import.template');
+        Route::post('import', [ProductController::class, 'importStore'])->name('import.store');
+
         Route::prefix('categories')->name('categories.')->group(function () {
             Route::get('import', [ProductCategoryController::class, 'importForm'])->name('import');
             Route::get('import/template', [ProductCategoryController::class, 'importTemplate'])->name('import.template');
@@ -26,6 +30,7 @@ Route::middleware(['auth', 'admin.only'])
             Route::delete('{category}', [ProductCategoryController::class, 'destroy'])->name('destroy');
         });
 
+        Route::get('export', [ProductController::class, 'export'])->name('export');
         Route::get('/', [ProductController::class, 'index'])->name('index');
         Route::get('create', [ProductController::class, 'create'])->name('create');
         Route::post('/', [ProductController::class, 'store'])->name('store');

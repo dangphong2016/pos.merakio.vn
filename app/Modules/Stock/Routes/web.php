@@ -16,6 +16,7 @@ Route::middleware(['auth'])
     ->prefix('stock')
     ->name('stock.')
     ->group(function () {
+        Route::get('export', [StockOverviewController::class, 'export'])->name('export');
         Route::get('/', [StockOverviewController::class, 'index'])->name('overview');
     });
 
@@ -50,6 +51,7 @@ Route::middleware(['auth', 'admin.only'])
         Route::post('issues', [IssueController::class, 'store'])->name('issues.store');
         Route::get('issues/{issue}', [IssueController::class, 'show'])->name('issues.show');
 
+        Route::get('movements/export', [MovementController::class, 'export'])->name('movements.export');
         Route::get('movements', [MovementController::class, 'index'])->name('movements.index');
 
         Route::prefix('suppliers')

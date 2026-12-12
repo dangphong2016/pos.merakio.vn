@@ -40,6 +40,12 @@
             <a class="btn btn-soft" href="{{ route('admin.products.categories.index') }}">
                 <i class="bi bi-collection me-1"></i> Danh mục món
             </a>
+            <a class="btn btn-brand" href="{{ route('admin.products.import') }}">
+                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
+            <a class="btn btn-brand" href="{{ route('admin.products.export', array_filter(request()->query(), fn ($value) => $value !== '' && $value !== null)) }}">
+                <i class="bi bi-download me-1"></i> Xuất CSV
+            </a>
             <a class="btn btn-brand" href="{{ route('admin.products.create') }}">
                 <i class="bi bi-plus-lg me-1"></i> Thêm sản phẩm
             </a>

@@ -13,11 +13,15 @@ use App\Modules\Order\Models\ProductVariant;
 use App\Modules\Product\Models\ProductVariantRecipe;
 use App\Modules\Product\Requests\ProductRequest;
 use App\Modules\Product\Support\ImageStore;
+use App\Modules\Product\Support\ProductCsvImporter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 /**
@@ -28,59 +32,16 @@ class ProductController extends Controller
 {
     private const PER_PAGE = 12;
 
+    /** Max rows streamed to CSV so a wide-open filter cannot exhaust memory/time. */
+    private const EXPORT_LIMIT = 20000;
+
     public function index(Request $request): View
     {
-        $filters = [
-            'q' => trim((string) $request->query('q', '')),
-            'category' => (int) $request->query('category', 0),
-            'type' => (string) $request->query('type', ''),
-            'state' => (string) $request->query('state', ''),
-            'sort' => (string) $request->query('sort', 'newest'),
-        ];
+        $filters = $this->filters($request);
 
         $archived = $filters['state'] === 'archived';
 
-        // Sản phẩm đã lưu trữ chỉ hiển thị khi lọc state=archived.
-        $query = $archived ? Product::onlyTrashed() : Product::query();
-
-        $query = $query
-            ->with([
-                'category',
-                'variants' => function ($relation) use ($archived) {
-                    if ($archived) {
-                        $relation->withTrashed();
-                    }
-
-                    $relation->orderBy('sort_order')->orderBy('id');
-                },
-            ])
-            ->withCount(['variants' => function ($relation) use ($archived) {
-                if ($archived) {
-                    $relation->withTrashed();
-                }
-            }, 'recipes'])
-            ->when($filters['q'] !== '', function ($query) use ($filters) {
-                $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['q']).'%';
-
-                $query->where(function ($inner) use ($like) {
-                    $inner->where('name', 'like', $like)->orWhere('code', 'like', $like);
-                });
-            })
-            ->when($filters['category'] > 0, fn ($query) => $query->where('product_category_id', $filters['category']))
-            ->when(array_key_exists($filters['type'], Product::TYPES), fn ($query) => $query->where('type', $filters['type']))
-            ->when($filters['state'] === 'active', fn ($query) => $query->where('is_active', true))
-            ->when($filters['state'] === 'inactive', fn ($query) => $query->where('is_active', false))
-            ->when($filters['state'] === 'no_variant', fn ($query) => $query->doesntHave('variants'));
-
-        $query = match ($filters['sort']) {
-            'name' => $query->orderBy('name'),
-            'code' => $query->orderBy('code'),
-            'newest' => $query->orderByDesc('created_at')->orderByDesc('id'),
-            'variants' => $query->orderByDesc('variants_count')->orderBy('sort_order'),
-            default => $query->orderBy('sort_order')->orderBy('id'),
-        };
-
-        $products = $query->paginate(self::PER_PAGE)->withQueryString();
+        $products = $this->buildQuery($filters)->paginate(self::PER_PAGE)->withQueryString();
 
         $stats = [
             'total' => Product::query()->count(),
@@ -103,6 +64,134 @@ class ProductController extends Controller
             'orderRefs' => $orderRefs['orders'],
             'openRefs' => $orderRefs['open'],
         ]);
+    }
+
+    /**
+     * CSV export of the current filter (UTF-8 BOM + ";" for Vietnamese Excel).
+     *
+     * Một dòng cho mỗi biến thể — đúng 11 cột của ProductCsvImporter
+     * (ProductCsvImporter::TEMPLATE_HEADERS) nên file xuất ra nhập lại được
+     * qua trang Nhập CSV. Sản phẩm chưa có biến thể vẫn xuất một dòng
+     * (cột biến thể trống) để không bị sót khỏi danh sách.
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        $filters = $this->filters($request);
+        $archived = $filters['state'] === 'archived';
+
+        $query = $this->buildQuery($filters)->limit(self::EXPORT_LIMIT);
+
+        $filename = 'san-pham-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($query, $archived) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+
+            fputcsv($out, array_map('csv_cell', ProductCsvImporter::TEMPLATE_HEADERS), ';');
+
+            foreach ($query->cursor() as $product) {
+                $productRow = [
+                    csv_cell($product->code),
+                    csv_cell($product->name),
+                    csv_cell($product->category?->name),
+                    csv_cell($product->type_short_label),
+                    csv_cell($product->description),
+                    (int) $product->sort_order,
+                    csv_cell($archived ? 'Đã lưu trữ' : ($product->is_active ? 'Đang bán' : 'Tạm ẩn')),
+                ];
+
+                $variants = $product->variants;
+
+                if ($variants->isEmpty()) {
+                    fputcsv($out, [...$productRow, csv_cell(''), '', csv_cell(''), csv_cell('')], ';');
+
+                    continue;
+                }
+
+                foreach ($variants as $variant) {
+                    $recipes = $variant->recipes
+                        ->map(fn ($recipe) => trim($recipe->ingredient?->name.'='.$recipe->quantity_label))
+                        ->filter(fn ($line) => $line !== '' && $line !== '=')
+                        ->implode('; ');
+
+                    fputcsv($out, [
+                        ...$productRow,
+                        csv_cell($variant->name),
+                        (float) $variant->price,
+                        csv_cell($variant->is_active ? 'Đang bán' : 'Tạm ẩn'),
+                        csv_cell($recipes),
+                    ], ';');
+                }
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * Resolve filters from the query string.
+     *
+     * @return array{q: string, category: int, type: string, state: string, sort: string}
+     */
+    private function filters(Request $request): array
+    {
+        return [
+            'q' => trim((string) $request->query('q', '')),
+            'category' => (int) $request->query('category', 0),
+            'type' => (string) $request->query('type', ''),
+            'state' => (string) $request->query('state', ''),
+            'sort' => (string) $request->query('sort', 'newest'),
+        ];
+    }
+
+    /** @param  array{q: string, category: int, type: string, state: string, sort: string}  $filters */
+    private function buildQuery(array $filters): Builder
+    {
+        $archived = $filters['state'] === 'archived';
+
+        // Sản phẩm đã lưu trữ chỉ hiển thị khi lọc state=archived.
+        $query = $archived ? Product::onlyTrashed() : Product::query();
+
+        $query = $query
+            ->with([
+                'category',
+                'variants' => function ($relation) use ($archived) {
+                    if ($archived) {
+                        $relation->withTrashed();
+                    }
+
+                    $relation->orderBy('sort_order')->orderBy('id');
+                },
+                'variants.recipes.ingredient',
+                'variants.recipes.unit',
+            ])
+            ->withCount(['variants' => function ($relation) use ($archived) {
+                if ($archived) {
+                    $relation->withTrashed();
+                }
+            }, 'recipes'])
+            ->when($filters['q'] !== '', function ($query) use ($filters) {
+                $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['q']).'%';
+
+                $query->where(function ($inner) use ($like) {
+                    $inner->where('name', 'like', $like)->orWhere('code', 'like', $like);
+                });
+            })
+            ->when($filters['category'] > 0, fn ($query) => $query->where('product_category_id', $filters['category']))
+            ->when(array_key_exists($filters['type'], Product::TYPES), fn ($query) => $query->where('type', $filters['type']))
+            ->when($filters['state'] === 'active', fn ($query) => $query->where('is_active', true))
+            ->when($filters['state'] === 'inactive', fn ($query) => $query->where('is_active', false))
+            ->when($filters['state'] === 'no_variant', fn ($query) => $query->doesntHave('variants'));
+
+        return match ($filters['sort']) {
+            'name' => $query->orderBy('name'),
+            'code' => $query->orderBy('code'),
+            'newest' => $query->orderByDesc('created_at')->orderByDesc('id'),
+            'variants' => $query->orderByDesc('variants_count')->orderBy('sort_order'),
+            default => $query->orderBy('sort_order')->orderBy('id'),
+        };
     }
 
     public function create(): View
@@ -132,6 +221,130 @@ class ProductController extends Controller
             'is_active' => true,
             'recipes' => [],
         ]]);
+    }
+
+    /** Trang nhập sản phẩm & biến thể từ CSV (kèm tải file mẫu). */
+    public function importForm(): View
+    {
+        return view('product::import', [
+            'result' => session('import_result'),
+            'maxRows' => ProductCsvImporter::MAX_ROWS,
+            'categories' => ProductCategory::query()->orderBy('sort_order')->orderBy('name')->get(),
+            'sampleIngredient' => Ingredient::query()
+                ->with('baseUnit')
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->first(),
+        ]);
+    }
+
+    /** Tải file CSV mẫu (UTF-8 BOM, dấu ";" để mở đúng trong Excel tiếng Việt). */
+    public function importTemplate(): StreamedResponse
+    {
+        $categoryName = ProductCategory::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->value('name')
+            ?? ProductCategory::query()->orderBy('sort_order')->value('name')
+            ?? 'Trà sữa';
+
+        $ingredient = Ingredient::query()
+            ->with('baseUnit')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->first()
+            ?? Ingredient::query()->with('baseUnit')->orderBy('name')->first();
+
+        $recipe = '';
+
+        if ($ingredient) {
+            $symbol = (string) ($ingredient->baseUnit?->symbol ?? '');
+            $recipe = trim($ingredient->name.'=10 '.$symbol);
+        }
+
+        $recipeType = $recipe !== '' ? 'Pha chế' : 'Không quản kho';
+
+        $rows = [
+            ['', 'Trà sữa trân châu', $categoryName, $recipeType, 'Trà sữa truyền thống', '1', 'Đang bán', 'Size M', '35000', 'Đang bán', $recipe],
+            ['', 'Trà sữa trân châu', $categoryName, $recipeType, '', '1', 'Đang bán', 'Size L', '45000', 'Đang bán', $recipe],
+            ['', 'Trà đá', $categoryName, 'Không quản kho', '', '2', 'Đang bán', 'Ly', '5000', 'Đang bán', ''],
+            ['', 'Bia lon', $categoryName, 'Bán trực tiếp', '', '3', 'Đang bán', 'Lon', '20000', 'Đang bán', ''],
+        ];
+
+        $headers = ProductCsvImporter::TEMPLATE_HEADERS;
+
+        return response()->streamDownload(function () use ($headers, $rows) {
+            echo "\xEF\xBB\xBF";
+
+            $out = fopen('php://output', 'w');
+            fputcsv($out, array_map('csv_cell', $headers), ';', '"', '');
+
+            foreach ($rows as $row) {
+                fputcsv($out, array_map('csv_cell', $row), ';', '"', '');
+            }
+
+            fclose($out);
+        }, 'mau-import-san-pham.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function importStore(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt', 'max:2048'],
+            'update_existing' => ['nullable', 'boolean'],
+            'auto_create_category' => ['nullable', 'boolean'],
+        ], [
+            'file.required' => 'Vui lòng chọn file CSV cần nhập.',
+            'file.file' => 'File tải lên không hợp lệ.',
+            'file.extensions' => 'Chỉ chấp nhận file .csv hoặc .txt.',
+            'file.max' => 'File CSV tối đa 2 MB.',
+        ]);
+
+        $importer = new ProductCsvImporter(
+            autoCreateCategory: $request->boolean('auto_create_category'),
+            updateExisting: $request->boolean('update_existing'),
+        );
+
+        try {
+            $result = $importer->import($validated['file']);
+        } catch (InvalidArgumentException $e) {
+            return back()
+                ->withErrors(['file' => $e->getMessage()])
+                ->withInput();
+        }
+
+        if ($result['created'] + $result['updated'] > 0) {
+            ActivityLogger::log(
+                'product.import',
+                "Nhập CSV sản phẩm: {$result['created']} mới, {$result['updated']} cập nhật, {$result['variants']} biến thể",
+                [
+                    'meta' => [
+                        'created' => $result['created'],
+                        'updated' => $result['updated'],
+                        'variants' => $result['variants'],
+                        'skipped' => $result['skipped'],
+                        'file' => $validated['file']->getClientOriginalName(),
+                    ],
+                ]
+            );
+        }
+
+        $message = "Đã nhập CSV: thêm mới {$result['created']} sản phẩm";
+        if ($result['updated'] > 0) {
+            $message .= ", cập nhật {$result['updated']}";
+        }
+        $message .= ", {$result['variants']} biến thể";
+        if ($result['skipped'] > 0) {
+            $message .= ", bỏ qua {$result['skipped']} dòng lỗi";
+        }
+
+        return redirect()
+            ->route('admin.products.import')
+            ->with('import_result', $result)
+            ->with($result['skipped'] > 0 ? 'error' : 'status', $message.'.');
     }
 
     public function store(ProductRequest $request): RedirectResponse

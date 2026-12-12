@@ -59,6 +59,9 @@
             <a class="btn btn-soft" href="{{ route('admin.stock.issues.index') }}">
                 <i class="bi bi-box-arrow-up me-1"></i> Phiếu xuất
             </a>
+            <a class="btn btn-brand" href="{{ route('admin.stock.movements.export', array_filter(request()->query(), fn ($value) => $value !== '' && $value !== null)) }}">
+                <i class="bi bi-download me-1"></i> Xuất CSV
+            </a>
         </div>
     </div>
 

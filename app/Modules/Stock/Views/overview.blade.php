@@ -91,6 +91,9 @@
                     @endif
                 </div>
                 <button class="btn btn-brand" type="submit"><i class="bi bi-search me-1"></i> Tìm</button>
+                <a class="btn btn-brand" href="{{ route('stock.export', array_filter(request()->query(), fn ($value) => $value !== '' && $value !== null)) }}">
+                    <i class="bi bi-download me-1"></i> Xuất CSV
+                </a>
             </div>
         </form>
     </section>
