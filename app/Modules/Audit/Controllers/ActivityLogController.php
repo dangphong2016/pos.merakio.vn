@@ -53,12 +53,29 @@ class ActivityLogController extends Controller
             'staff' => $staff,
             'filters' => $filters,
             'presets' => $this->presets(),
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'role']),
+            'users' => $this->staffOptions(),
             'categories' => ActivityLog::CATEGORIES,
             'actions' => collect(ActivityLog::ACTIONS)
                 ->map(fn (array $meta, string $action) => ['action' => $action, 'label' => $meta[0], 'category' => $meta[1]])
                 ->values(),
         ]);
+    }
+
+    /**
+     * Options for the "Nhân viên" filter: every live account, plus archived
+     * (soft-deleted) ones that still have journal entries so their history
+     * stays reachable.
+     */
+    private function staffOptions()
+    {
+        $archivedWithLogs = ActivityLog::query()->whereNotNull('user_id')->distinct()->pluck('user_id');
+
+        return User::withTrashed()
+            ->where(function ($query) use ($archivedWithLogs) {
+                $query->whereNull('deleted_at')->orWhereIn('id', $archivedWithLogs);
+            })
+            ->orderBy('name')
+            ->get(['id', 'name', 'username', 'deleted_at']);
     }
 
     /** Timeline for a single order (drill-down from the journal or the order screen). */
@@ -95,7 +112,7 @@ class ActivityLogController extends Controller
 
             fputcsv($out, [
                 'Thời gian', 'Nhân viên', 'Vai trò', 'Nhóm', 'Hành động',
-                'Nội dung', 'Mã đơn', 'Bàn', 'Số tiền', 'IP',
+                'Nội dung', 'Mã đơn', 'Bàn', 'Số tiền', 'IP', 'Thành phố', 'Quốc gia', 'Trình duyệt', 'User-Agent',
             ], ';');
 
             foreach ($query->cursor() as $log) {
@@ -110,6 +127,10 @@ class ActivityLogController extends Controller
                     csv_cell($log->table_name),
                     $log->amount !== null ? (float) $log->amount : '',
                     csv_cell($log->ip_address),
+                    csv_cell($log->geo_label),
+                    csv_cell($log->geo_country_code),
+                    csv_cell($log->browser_label),
+                    csv_cell($log->user_agent),
                 ], ';');
             }
 

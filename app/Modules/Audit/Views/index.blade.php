@@ -93,8 +93,15 @@
             <select id="user_id" name="user_id" class="form-select form-select-sm">
                 <option value="">Tất cả nhân viên</option>
                 @foreach ($users as $user)
+                    @php
+                        $userName = trim((string) $user->name);
+                        $userHandle = trim((string) $user->username);
+                        $userLabel = $userName !== '' ? $userName : $userHandle;
+                        $showHandle = $userHandle !== '' && $userHandle !== $userName;
+                        $isArchived = $user->deleted_at !== null;
+                    @endphp
                     <option value="{{ $user->id }}" @selected((int) $filters['user_id'] === $user->id)>
-                        {{ $user->name }} ({{ $user->username }})
+                        {{ $userLabel }}{{ $showHandle ? ' ('.$userHandle.')' : '' }}{{ $isArchived ? ' — đã lưu trữ' : '' }}
                     </option>
                 @endforeach
             </select>
@@ -111,7 +118,7 @@
         <div class="al-field al-field--grow">
             <label for="q">Tìm kiếm</label>
             <input type="search" id="q" name="q" value="{{ $filters['q'] }}" class="form-control form-control-sm"
-                   placeholder="Mã đơn, tên nhân viên, bàn, nội dung…">
+                   placeholder="Mã đơn, tên nhân viên, bàn, nội dung, IP, trình duyệt…">
         </div>
         <div class="al-field al-field--actions">
             <button class="btn btn-brand btn-sm" type="submit"><i class="bi bi-funnel me-1"></i> Lọc</button>
