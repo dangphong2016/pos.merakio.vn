@@ -221,6 +221,7 @@ class ProductController extends Controller
             'image_url' => null,
             'remove_image' => false,
             'is_active' => true,
+            'recipe_note' => '',
             'recipes' => [],
         ]]);
     }
@@ -419,6 +420,7 @@ class ProductController extends Controller
             'image_url' => $variant->image_url,
             'remove_image' => false,
             'is_active' => (bool) $variant->is_active,
+            'recipe_note' => (string) ($variant->recipe_note ?? ''),
             'recipes' => $variant->recipes->map(fn (ProductVariantRecipe $recipe) => [
                 'ingredient_id' => $recipe->ingredient_id,
                 'unit_id' => $recipe->unit_id,
@@ -434,6 +436,7 @@ class ProductController extends Controller
                 'image_url' => null,
                 'remove_image' => false,
                 'is_active' => true,
+                'recipe_note' => '',
                 'recipes' => [],
             ]];
         }
@@ -858,6 +861,7 @@ class ProductController extends Controller
                 'name' => $row['name'],
                 'price' => $row['price'],
                 'image' => $image,
+                'recipe_note' => ($row['recipe_note'] ?? '') !== '' ? $row['recipe_note'] : null,
                 'sort_order' => $index + 1,
                 'is_active' => (bool) $row['is_active'],
             ]);

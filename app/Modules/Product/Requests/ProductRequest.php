@@ -81,6 +81,7 @@ class ProductRequest extends FormRequest
                 'price' => $this->toMoney($row['price'] ?? 0),
                 'is_active' => $this->toBool($row['is_active'] ?? true),
                 'remove_image' => $this->toBool($row['remove_image'] ?? false),
+                'recipe_note' => mb_substr(trim((string) ($row['recipe_note'] ?? '')), 0, 2000),
                 'recipes' => $recipes,
             ];
         }
@@ -137,6 +138,7 @@ class ProductRequest extends FormRequest
             'variants.*.price' => ['required', 'numeric', 'min:0', 'max:999999999'],
             'variants.*.is_active' => ['boolean'],
             'variants.*.remove_image' => ['boolean'],
+            'variants.*.recipe_note' => ['nullable', 'string', 'max:2000'],
             'variants.*.image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
             'variants.*.recipes' => ['array', 'max:50'],
             'variants.*.recipes.*.ingredient_id' => ['required', 'integer', Rule::exists('ingredients', 'id')],
@@ -172,6 +174,7 @@ class ProductRequest extends FormRequest
             'variants.*.name.required' => 'Vui lòng nhập tên biến thể.',
             'variants.*.name.distinct' => 'Tên biến thể bị trùng.',
             'variants.*.name.max' => 'Tên biến thể tối đa 100 ký tự.',
+            'variants.*.recipe_note.max' => 'Ghi chú công thức tối đa 2000 ký tự.',
             'variants.*.price.required' => 'Vui lòng nhập giá bán cho biến thể.',
             'variants.*.price.numeric' => 'Giá bán phải là số.',
             'variants.*.price.min' => 'Giá bán không được âm.',

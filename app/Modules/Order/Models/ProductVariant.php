@@ -21,7 +21,7 @@ class ProductVariant extends Model
 
     protected $table = 'product_variants';
 
-    protected $fillable = ['product_id', 'name', 'price', 'image', 'sort_order', 'is_active'];
+    protected $fillable = ['product_id', 'name', 'price', 'image', 'recipe_note', 'sort_order', 'is_active'];
 
     protected function casts(): array
     {

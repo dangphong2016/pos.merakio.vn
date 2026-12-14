@@ -26,6 +26,7 @@
             'is_active' => array_key_exists('is_active', $row)
                 ? (bool) (int) $row['is_active']
                 : (bool) ($base['is_active'] ?? true),
+            'recipe_note' => (string) ($row['recipe_note'] ?? $base['recipe_note'] ?? ''),
             'remove_image' => ! empty($row['remove_image']),
             'image_url' => $base['image_url'] ?? null,
             'recipes' => array_values(array_map(fn ($recipe) => [
@@ -42,6 +43,7 @@
             'name' => '',
             'price' => 0,
             'is_active' => true,
+            'recipe_note' => '',
             'remove_image' => false,
             'image_url' => null,
             'recipes' => [],
@@ -375,6 +377,20 @@
                                             <i class="bi bi-plus-lg me-1"></i> Thêm nguyên liệu
                                         </button>
                                     </header>
+
+                                    <div class="pd-recipe-note">
+                                        <label class="pd-label" :for="'pdRecipeNote' + index">
+                                            <i class="bi bi-journal-text me-1"></i> Ghi chú công thức
+                                        </label>
+                                        <textarea class="form-control" rows="2" maxlength="2000"
+                                                  :id="'pdRecipeNote' + index"
+                                                  :name="'variants[' + index + '][recipe_note]'"
+                                                  x-model="variant.recipe_note"
+                                                  placeholder="VD: Ủ trà 20g/1L nước 90°C trong 15 phút; lắc 8 giây rồi mới cho đá…"></textarea>
+                                        <div class="pd-help">
+                                            Ghi chú riêng cho biến thể này: cách ủ trà, thứ tự cho nguyên liệu, mẹo pha chế…
+                                        </div>
+                                    </div>
 
                                     <div class="pd-recipe-head" aria-hidden="true">
                                         <span>Nguyên liệu (tìm theo tên/mã)</span>
@@ -745,6 +761,7 @@
                 image_url: variant.image_url || null,
                 imagePreview: null,
                 removeImage: !!variant.remove_image,
+                recipe_note: variant.recipe_note || '',
                 recipes: (variant.recipes || []).map(makeRecipe),
             };
         };
@@ -851,6 +868,7 @@
                     name: (source.name + ' (bản sao)').slice(0, 100),
                     price: source.price,
                     is_active: source.is_active,
+                    recipe_note: source.recipe_note,
                     recipes: (source.recipes || []).map(function (recipe) {
                         return {
                             ingredient_id: recipe.ingredient_id,

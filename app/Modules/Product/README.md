@@ -9,13 +9,18 @@ Chỉ tài khoản `role=admin` được truy cập (`auth` + `admin.only`).
 | --- | --- |
 | `products` | Món bán. `type` = `recipe` (pha chế) \| `direct` (bán trực tiếp) \| `none` (không quản kho). |
 | `product_categories` | Danh mục món (Trà sữa, Cà phê, Topping…). |
-| `product_variants` | Biến thể của món (Size M/S/L…). Mỗi sản phẩm bắt buộc ≥ 1 biến thể. |
+| `product_variants` | Biến thể của món (Size M/S/L…). Mỗi sản phẩm bắt buộc ≥ 1 biến thể. `recipe_note` = ghi chú công thức riêng cho biến thể. |
 | `product_variant_recipes` | Công thức của từng biến thể: `ingredient_id`, `unit_id`, `quantity` và `base_quantity` quy về đơn vị cơ sở. |
 | `product_modifier_group` | Gán nhóm tùy chọn (topping, mức đường…) cho sản phẩm. |
 
 `base_quantity = quantity × conversion_factor`, lấy hệ số từ `ingredient_units`
 (đơn vị cơ sở của nguyên liệu có hệ số 1). Dùng để trừ kho và tính giá vốn:
 `base_quantity × ingredients.reference_price`.
+
+`product_variants.recipe_note` (text, nullable) là ghi chú công thức riêng của từng
+biến thể — ví dụ cách ủ trà, thứ tự cho nguyên liệu, mẹo pha — không thay thế định
+lượng trong `product_variant_recipes`. Form tạo/sửa sản phẩm hiển thị ô "Ghi chú
+công thức" trong phần công thức pha chế của mỗi biến thể khi `type=recipe`.
 
 ## Cấu hình upload ảnh
 

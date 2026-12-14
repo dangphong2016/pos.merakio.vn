@@ -26,12 +26,10 @@
                 Gom nguyên liệu theo nhóm (Trà, Sữa, Đường, Topping…) để lọc nhanh khi quản lý kho và xây công thức.
             </p>
         </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
+        <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
             <a class="btn btn-soft" href="{{ route('admin.ingredients.index') }}">
                 <i class="bi bi-box-seam me-1"></i> Nguyên liệu
             </a>
-        </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
             <a class="btn btn-brand" href="{{ route('admin.ingredients.groups.import') }}">
                 <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
             </a>

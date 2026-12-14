@@ -864,6 +864,27 @@
     padding: 2px 6px;
 }
 
+/* Ghi chú công thức (riêng từng biến thể) */
+
+.pd-recipe-note {
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--pos-line);
+    border-left: 3px solid var(--pos-brand, #8b5e34);
+    border-radius: 10px;
+    background: var(--pos-surface-2);
+}
+
+.pd-recipe-note .pd-label {
+    display: flex;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.pd-recipe-note textarea {
+    min-height: 64px;
+}
+
 /* Biến thể */
 
 .pd-variant-list {
