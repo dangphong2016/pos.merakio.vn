@@ -85,16 +85,27 @@
 
                 <div class="um-field-row">
                     <div class="um-field">
-                        <label class="form-label" for="umUsername">Tên đăng nhập <span class="um-req">*</span></label>
+                        <label class="form-label" for="umUsername">Tên đăng nhập @if (! $isEdit)<span class="um-req">*</span>@endif</label>
                         <div class="input-group">
                             <span class="input-group-text">&#64;</span>
-                            <input id="umUsername" type="text" name="username"
-                                   class="form-control @error('username') is-invalid @enderror"
-                                   value="{{ old('username', $account->username) }}" maxlength="50"
-                                   autocomplete="username" autocapitalize="none" spellcheck="false" required>
-                            @error('username')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            @if ($isEdit)
+                                {{-- Username là danh tính cố định sau khi tạo: nếu gõ nhầm hãy lưu trữ tài khoản rồi xóa vĩnh viễn (khi chưa phát sinh giao dịch), sau đó tạo lại. --}}
+                                <input id="umUsername" type="text" class="form-control"
+                                       value="{{ $account->username }}"
+                                       readonly disabled aria-readonly="true" tabindex="-1">
+                            @else
+                                <input id="umUsername" type="text" name="username"
+                                       class="form-control @error('username') is-invalid @enderror"
+                                       value="{{ old('username', $account->username) }}" maxlength="50"
+                                       autocomplete="username" autocapitalize="none" spellcheck="false" required>
+                                @error('username')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            @endif
                         </div>
-                        <div class="form-text">Chữ thường không dấu, số và . _ - (3–50 ký tự).</div>
+                        <div class="form-text">
+                            {{ $isEdit
+                                ? 'Tên đăng nhập không đổi được sau khi tạo. Gõ nhầm? Lưu trữ tài khoản này rồi xóa vĩnh viễn (nếu chưa có giao dịch) và tạo lại.'
+                                : 'Chữ thường không dấu, số và . _ - (3–50 ký tự). Sẽ không đổi được sau khi tạo.' }}
+                        </div>
                     </div>
 
                     <div class="um-field">
@@ -131,6 +142,11 @@
             <section class="um-section">
                 <h2 class="um-section__title"><i class="bi bi-shield-check"></i> Vai trò &amp; quyền</h2>
 
+                @if ($isSelf)
+                    {{-- Input disabled khong duoc submit: gui role hien tai de server doi chieu (va chan neu co y tu doi quyen). --}}
+                    <input type="hidden" name="role" value="{{ $account->role }}">
+                @endif
+
                 <div class="um-roles">
                     @foreach ($roles as $key => $role)
                         <label class="um-role-option">
@@ -161,6 +177,10 @@
                 <label class="um-switch">
                     <input type="hidden" name="is_active" value="0">
                     <input type="checkbox" name="is_active" value="1" @checked($isActive) @disabled($isSelf || ($isEdit && $account->trashed()))>
+                    @if ($isSelf)
+                        {{-- Checkbox disabled khong duoc submit: giu trang thai dang dang nhap, server van chan tu khoa. --}}
+                        <input type="hidden" name="is_active" value="1">
+                    @endif
                     <span class="um-switch__track" aria-hidden="true"><span class="um-switch__dot"></span></span>
                     <span class="um-switch__text">
                         <strong>Cho phép đăng nhập</strong>
@@ -209,6 +229,7 @@
             <div class="um-card um-side-card">
                 <h2 class="um-side-card__title"><i class="bi bi-info-circle"></i> Quy tắc an toàn</h2>
                 <ul class="um-rules">
+                    <li>Tên đăng nhập không đổi được sau khi tạo — gõ nhầm thì lưu trữ rồi xóa vĩnh viễn và tạo lại.</li>
                     <li>Không thể tự khóa, tự xóa hoặc tự đổi vai trò của chính mình.</li>
                     <li>Luôn phải còn ít nhất một <strong>quản trị viên</strong> đang hoạt động.</li>
                     <li>Đổi mật khẩu sẽ đăng xuất tài khoản khỏi mọi thiết bị.</li>

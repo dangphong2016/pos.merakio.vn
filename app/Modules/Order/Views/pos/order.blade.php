@@ -105,6 +105,8 @@
             </div>
         </div>
 
+        @include('order::pos.partials.catalog-alert')
+
         <div class="pos-tabs">
             <button type="button" class="pos-tab" :class="{ 'is-active': activeCategory === 0 }" @click="activeCategory = 0">
                 <i class="bi bi-grid"></i> Tất cả
@@ -152,7 +154,11 @@
 
             <div class="empty-state" x-show="!filteredProducts.length">
                 <i class="bi bi-search"></i>
-                Không tìm thấy món phù hợp.
+                @if ($catalog->isEmpty())
+                    Thực đơn đang trống: chưa có món nào hiển thị được. Vui lòng báo quản trị viên bật lại thực đơn.
+                @else
+                    Không tìm thấy món phù hợp.
+                @endif
             </div>
         </div>
     </main>

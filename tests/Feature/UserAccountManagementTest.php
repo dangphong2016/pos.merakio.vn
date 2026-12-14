@@ -112,6 +112,26 @@ class UserAccountManagementTest extends TestCase
         $this->assertFalse($created->is_active);
     }
 
+    public function test_username_cannot_be_changed_on_update(): void
+    {
+        $admin = $this->account(User::ROLE_ADMIN);
+        $staff = $this->account(User::ROLE_STAFF);
+        $original = $staff->username;
+
+        // Kể cả khi gửi tay username khác kèm theo request sửa tài khoản.
+        $this->actingAs($admin)->put(route('admin.users.update', $staff->id), [
+            'name' => 'Tên Mới',
+            'username' => 'ten.dang.nhap.khac',
+            'role' => User::ROLE_MANAGER,
+            'is_active' => '1',
+        ])->assertRedirect(route('admin.users.index'));
+
+        $staff->refresh();
+        $this->assertSame($original, $staff->username);
+        $this->assertSame('Tên Mới', $staff->name);
+        $this->assertSame(User::ROLE_MANAGER, $staff->role);
+    }
+
     public function test_username_unique_including_archived_accounts(): void
     {
         $admin = $this->account(User::ROLE_ADMIN);

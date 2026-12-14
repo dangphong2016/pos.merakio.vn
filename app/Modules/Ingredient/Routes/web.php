@@ -21,6 +21,7 @@ Route::middleware(['auth', 'admin.only'])
             Route::get('import', [IngredientGroupController::class, 'importForm'])->name('import');
             Route::get('import/template', [IngredientGroupController::class, 'importTemplate'])->name('import.template');
             Route::post('import', [IngredientGroupController::class, 'importStore'])->name('import.store');
+            Route::get('export', [IngredientGroupController::class, 'export'])->name('export');
 
             Route::get('/', [IngredientGroupController::class, 'index'])->name('index');
             Route::get('create', [IngredientGroupController::class, 'create'])->name('create');
@@ -35,6 +36,7 @@ Route::middleware(['auth', 'admin.only'])
             Route::get('import', [UnitController::class, 'importForm'])->name('import');
             Route::get('import/template', [UnitController::class, 'importTemplate'])->name('import.template');
             Route::post('import', [UnitController::class, 'importStore'])->name('import.store');
+            Route::get('export', [UnitController::class, 'export'])->name('export');
 
             Route::get('/', [UnitController::class, 'index'])->name('index');
             Route::get('create', [UnitController::class, 'create'])->name('create');

@@ -33,6 +33,11 @@ Route::middleware(['auth', 'admin.only'])
     ->prefix('admin/users')
     ->name('admin.users.')
     ->group(function () {
+        Route::get('import', [AccountController::class, 'importForm'])->name('import');
+        Route::get('import/template', [AccountController::class, 'importTemplate'])->name('import.template');
+        Route::post('import', [AccountController::class, 'importStore'])->name('import.store');
+        Route::get('export', [AccountController::class, 'export'])->name('export');
+
         Route::get('/', [AccountController::class, 'index'])->name('index');
         Route::get('create', [AccountController::class, 'create'])->name('create');
         Route::post('/', [AccountController::class, 'store'])->name('store');

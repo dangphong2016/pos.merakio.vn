@@ -43,6 +43,9 @@ class BackupDatabase extends Command
 
         if ($dump === null) {
             $this->error('Không tìm thấy mysqldump. Đặt BACKUP_MYSQLDUMP_PATH trong .env.');
+            Log::error('pos:backup-db không tìm thấy mysqldump', [
+                'configured' => (string) config('backup.mysqldump'),
+            ]);
 
             return self::FAILURE;
         }
@@ -253,7 +256,13 @@ class BackupDatabase extends Command
 
     private function onPath(string $binary): bool
     {
-        $result = shell_exec('where '.escapeshellarg($binary).' 2>NUL');
+        // Windows: where + NUL; Linux/macOS: command -v + /dev/null.
+        $isWindows = DIRECTORY_SEPARATOR === '\\';
+        $command = $isWindows
+            ? 'where '.escapeshellarg($binary).' 2>NUL'
+            : 'command -v '.escapeshellarg($binary).' 2>/dev/null';
+
+        $result = shell_exec($command);
 
         return is_string($result) && trim($result) !== '';
     }

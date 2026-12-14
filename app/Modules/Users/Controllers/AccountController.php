@@ -6,10 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Audit\Support\ActivityLogger;
 use App\Modules\Users\Requests\AccountRequest;
+use App\Modules\Users\Support\UserCsvImporter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Quản lý tài khoản nội bộ (chỉ role=admin).
@@ -27,7 +31,167 @@ class AccountController extends Controller
 {
     private const PER_PAGE = 15;
 
+    /** Max rows streamed to CSV so a wide-open filter cannot exhaust memory/time. */
+    private const EXPORT_LIMIT = 20000;
+
     public function index(Request $request): View
+    {
+        $filters = $this->filters($request);
+
+        $accounts = $this->buildQuery($filters)->paginate(self::PER_PAGE)->withQueryString();
+
+        $footprints = User::footprints($accounts->pluck('id')->all());
+
+        $counts = [
+            'total' => User::query()->count(),
+            'active' => User::query()->where('is_active', true)->count(),
+            'inactive' => User::query()->where('is_active', false)->count(),
+            'archived' => User::onlyTrashed()->count(),
+        ];
+
+        return view('users::accounts.index', [
+            'accounts' => $accounts,
+            'filters' => $filters,
+            'counts' => $counts,
+            'roles' => User::ROLES,
+            'footprints' => $footprints,
+            'activeAdminCount' => User::query()->where('role', User::ROLE_ADMIN)->where('is_active', true)->count(),
+        ]);
+    }
+
+    /**
+     * CSV export of the current filter (UTF-8 BOM + ";" for Vietnamese Excel).
+     *
+     * Đúng 6 cột của UserCsvImporter (TEMPLATE_HEADERS) nên file xuất ra nhập
+     * lại được qua trang Nhập CSV. Trạng thái "Lưu trữ" được xuất dạng
+     * "Đã khóa" vì CSV không chứa khái niệm soft-delete; mật khẩu không bao
+     * giờ xuất ra trong file.
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        $query = $this->buildQuery($this->filters($request))->limit(self::EXPORT_LIMIT);
+
+        $filename = 'tai-khoan-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($query) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+
+            fputcsv($out, array_map('csv_cell', UserCsvImporter::TEMPLATE_HEADERS), ';');
+
+            foreach ($query->cursor() as $account) {
+                fputcsv($out, [
+                    csv_cell($account->username),
+                    csv_cell($account->name),
+                    csv_cell($account->email),
+                    '',
+                    csv_cell($account->role_label),
+                    csv_cell($account->trashed() ? 'Đã khóa' : ($account->is_active ? 'Đang dùng' : 'Đã khóa')),
+                ], ';');
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /** Trang nhập tài khoản từ CSV (kèm tải file mẫu). */
+    public function importForm(): View
+    {
+        return view('users::accounts.import', [
+            'result' => session('import_result'),
+            'maxRows' => UserCsvImporter::MAX_ROWS,
+            'roles' => User::ROLES,
+        ]);
+    }
+
+    /** Tải file CSV mẫu (UTF-8 BOM, dấu ";" để mở đúng trong Excel tiếng Việt). */
+    public function importTemplate(): StreamedResponse
+    {
+        $rows = [
+            ['admin01', 'Nguyễn Văn Admin', 'admin01@sieuthitrasua.vn', 'MatKhauManh123', 'Quản trị viên', 'Đang dùng'],
+            ['nv.anh', 'Trần Thị Anh', '', 'MatKhauManh123', 'Nhân viên', 'Đang dùng'],
+            ['bep.hung', 'Lê Văn Hùng', 'bep.hung@sieuthitrasua.vn', 'MatKhauManh123', 'Bếp pha chế', 'Đã khóa'],
+        ];
+
+        $headers = UserCsvImporter::TEMPLATE_HEADERS;
+
+        return response()->streamDownload(function () use ($headers, $rows) {
+            echo "\xEF\xBB\xBF";
+
+            $out = fopen('php://output', 'w');
+            fputcsv($out, array_map('csv_cell', $headers), ';', '"', '');
+
+            foreach ($rows as $row) {
+                fputcsv($out, array_map('csv_cell', $row), ';', '"', '');
+            }
+
+            fclose($out);
+        }, 'mau-import-tai-khoan.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function importStore(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt', 'max:2048'],
+            'update_existing' => ['nullable', 'boolean'],
+        ], [
+            'file.required' => 'Vui lòng chọn file CSV cần nhập.',
+            'file.file' => 'File tải lên không hợp lệ.',
+            'file.extensions' => 'Chỉ chấp nhận file .csv hoặc .txt.',
+            'file.max' => 'File CSV tối đa 2 MB.',
+        ]);
+
+        $importer = new UserCsvImporter(
+            updateExisting: $request->boolean('update_existing'),
+        );
+
+        try {
+            $result = $importer->import($validated['file']);
+        } catch (InvalidArgumentException $e) {
+            return back()
+                ->withErrors(['file' => $e->getMessage()])
+                ->withInput();
+        }
+
+        if ($result['created'] + $result['updated'] > 0) {
+            ActivityLogger::log(
+                'user.import',
+                "Nhập CSV tài khoản: {$result['created']} mới, {$result['updated']} cập nhật",
+                [
+                    'meta' => [
+                        'created' => $result['created'],
+                        'updated' => $result['updated'],
+                        'skipped' => $result['skipped'],
+                        'file' => $validated['file']->getClientOriginalName(),
+                    ],
+                ]
+            );
+        }
+
+        $message = "Đã nhập CSV: thêm mới {$result['created']} tài khoản";
+        if ($result['updated'] > 0) {
+            $message .= ", cập nhật {$result['updated']}";
+        }
+        if ($result['skipped'] > 0) {
+            $message .= ", bỏ qua {$result['skipped']} dòng lỗi";
+        }
+
+        return redirect()
+            ->route('admin.users.import')
+            ->with('import_result', $result)
+            ->with($result['skipped'] > 0 ? 'error' : 'status', $message.'.');
+    }
+
+    /**
+     * Resolve filters from the query string.
+     *
+     * @return array{q: string, role: string, status: string, sort: string}
+     */
+    private function filters(Request $request): array
     {
         $filters = [
             'q' => trim((string) $request->query('q', '')),
@@ -48,7 +212,13 @@ class AccountController extends Controller
             $filters['sort'] = 'newest';
         }
 
-        $query = $filters['status'] === 'archived' ? User::onlyTrashed() : User::query();
+        return $filters;
+    }
+
+    /** @param  array{q: string, role: string, status: string, sort: string}  $filters */
+    private function buildQuery(array $filters): Builder
+    {
+        $query = $filters['status'] === 'archived' ? User::onlyTrashed()->getQuery() : User::query();
 
         $query
             ->when($filters['q'] !== '', function ($q) use ($filters) {
@@ -64,32 +234,12 @@ class AccountController extends Controller
             ->when($filters['status'] === 'active', fn ($q) => $q->where('is_active', true))
             ->when($filters['status'] === 'inactive', fn ($q) => $q->where('is_active', false));
 
-        $query = match ($filters['sort']) {
+        return match ($filters['sort']) {
             'name' => $query->orderBy('name'),
             'last_login' => $query->orderByDesc('last_login_at')->orderBy('name'),
             'role' => $query->orderByRaw("field(role, 'admin', 'manager', 'staff', 'kitchen')")->orderBy('name'),
             default => $query->orderByDesc('created_at')->orderByDesc('id'),
         };
-
-        $accounts = $query->paginate(self::PER_PAGE)->withQueryString();
-
-        $footprints = User::footprints($accounts->pluck('id')->all());
-
-        $counts = [
-            'total' => User::query()->count(),
-            'active' => User::query()->where('is_active', true)->count(),
-            'inactive' => User::query()->where('is_active', false)->count(),
-            'archived' => User::onlyTrashed()->count(),
-        ];
-
-        return view('users::accounts.index', [
-            'accounts' => $accounts,
-            'filters' => $filters,
-            'counts' => $counts,
-            'roles' => User::ROLES,
-            'footprints' => $footprints,
-            'activeAdminCount' => User::query()->where('role', User::ROLE_ADMIN)->where('is_active', true)->count(),
-        ]);
     }
 
     public function create(): View
@@ -169,7 +319,8 @@ class AccountController extends Controller
 
         $changes = [];
 
-        foreach (['name' => 'tên hiển thị', 'username' => 'tên đăng nhập', 'email' => 'email', 'role' => 'vai trò'] as $field => $label) {
+        // Username bất biến sau khi tạo: không đưa vào danh sách thay đổi và luôn giữ giá trị gốc bên dưới.
+        foreach (['name' => 'tên hiển thị', 'email' => 'email', 'role' => 'vai trò'] as $field => $label) {
             $new = $field === 'email' ? ($data['email'] ?: null) : $data[$field];
 
             if ((string) $account->{$field} !== (string) $new) {
@@ -179,7 +330,7 @@ class AccountController extends Controller
 
         $account->forceFill([
             'name' => $data['name'],
-            'username' => $data['username'],
+            'username' => $account->username,
             'email' => $data['email'] ?: null,
             'role' => $data['role'],
             // Tài khoản đã lưu trữ luôn bị khóa cho tới khi được khôi phục.

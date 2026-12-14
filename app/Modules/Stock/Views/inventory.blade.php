@@ -67,6 +67,9 @@
             <a class="btn btn-soft" href="{{ route('admin.stock.issues.create') }}">
                 <i class="bi bi-box-arrow-up me-1"></i> Xuất kho
             </a>
+            <a class="btn btn-brand" href="{{ route('admin.stock.export', array_filter(request()->query(), fn ($value) => $value !== '' && $value !== null)) }}">
+                <i class="bi bi-download me-1"></i> Xuất CSV
+            </a>
             <a class="btn btn-brand" href="{{ route('admin.stock.receipts.create') }}">
                 <i class="bi bi-box-arrow-in-down me-1"></i> Nhập kho
             </a>

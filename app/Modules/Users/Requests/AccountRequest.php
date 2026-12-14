@@ -34,11 +34,15 @@ class AccountRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:100'],
-            'username' => [
-                'required', 'string', 'min:3', 'max:50', 'regex:/^[a-z0-9._-]+$/',
-                // Tài khoản đã lưu trữ vẫn giữ chỗ username để không trùng danh tính.
-                Rule::unique('users', 'username')->ignore($accountId),
-            ],
+            // Username chỉ khai báo lúc tạo; khi sửa (update) không validate/không ghi đè —
+            // controller luôn giữ nguyên username gốc kể cả khi bị gửi tay.
+            'username' => $accountId > 0
+                ? ['nullable', 'string']
+                : [
+                    'required', 'string', 'min:3', 'max:50', 'regex:/^[a-z0-9._-]+$/',
+                    // Tài khoản đã lưu trữ vẫn giữ chỗ username để không trùng danh tính.
+                    Rule::unique('users', 'username')->ignore($accountId),
+                ],
             'email' => [
                 'nullable', 'string', 'email:filter', 'max:150',
                 Rule::unique('users', 'email')->ignore($accountId),

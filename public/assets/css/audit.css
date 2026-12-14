@@ -332,7 +332,40 @@
     color: #b91c1c;
 }
 
+.al-log__tech {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px dashed var(--pos-line);
+}
+
+.al-browser {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px dashed var(--pos-line);
+    background: transparent;
+    font-size: 11px;
+    color: #6b7280;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.al-browser i {
+    font-size: 11px;
+}
+
 .al-ip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     font-size: 10.5px;
     color: #9aa0ad;
     font-variant-numeric: tabular-nums;
@@ -498,8 +531,8 @@
         padding: 10px 12px;
     }
 
-    .al-ip {
-        display: none;
+    .al-log__tech {
+        gap: 4px 8px;
     }
 
     .al-order-head__money {

@@ -44,11 +44,27 @@
                 @foreach ($log->meta_chips as $chip)
                     <span class="al-chip">{{ $chip['label'] }}: {{ $chip['value'] }}</span>
                 @endforeach
-
-                @if ($log->ip_address)
-                    <span class="al-ip" title="Địa chỉ IP">{{ $log->ip_address }}</span>
-                @endif
             </div>
+
+            @if ($log->browser_label || $log->ip_address || $log->geo_label)
+                <div class="al-log__tech">
+                    @if ($log->browser_label)
+                        <span class="al-browser" title="{{ $log->user_agent }}">
+                            <i class="bi {{ $log->browser_icon }}"></i> {{ $log->browser_label }}
+                        </span>
+                    @endif
+
+                    @if ($log->ip_address)
+                        <span class="al-ip" title="Địa chỉ IP"><i class="bi bi-globe2"></i> {{ $log->ip_address }}</span>
+                    @endif
+
+                    @if ($log->geo_label)
+                        <span class="al-ip" title="Vị trí theo IP (MaxMind GeoLite2)">
+                            <i class="bi bi-geo-alt"></i> {{ $log->geo_label }}
+                        </span>
+                    @endif
+                </div>
+            @endif
         </div>
     </article>
 @empty

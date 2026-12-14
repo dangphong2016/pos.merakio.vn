@@ -8,6 +8,7 @@ use App\Modules\Ingredient\Models\IngredientUnit;
 use App\Modules\Ingredient\Models\Unit;
 use App\Modules\Ingredient\Requests\UnitRequest;
 use App\Modules\Ingredient\Support\UnitCsvImporter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,14 +24,75 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class UnitController extends Controller
 {
+    /** Max rows streamed to CSV so a wide-open filter cannot exhaust memory/time. */
+    private const EXPORT_LIMIT = 20000;
+
     public function index(Request $request): View
     {
-        $filters = [
+        $filters = $this->filters($request);
+
+        return view('ingredient::units.index', [
+            'units' => $this->buildQuery($filters)->get(),
+            'filters' => $filters,
+            'types' => Unit::TYPES,
+            'stats' => [
+                'total' => Unit::query()->count(),
+                'types' => Unit::query()->distinct()->count('type'),
+                'unused' => Unit::query()->doesntHave('ingredients')->doesntHave('ingredientUnits')->count(),
+                'links' => IngredientUnit::query()->count(),
+            ],
+        ]);
+    }
+
+    /**
+     * CSV export of the current filter (UTF-8 BOM + ";" for Vietnamese Excel).
+     *
+     * Đúng 3 cột của UnitCsvImporter (TEMPLATE_HEADERS) nên file xuất ra nhập
+     * lại được qua trang Nhập CSV: một dòng cho mỗi đơn vị tính.
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        $query = $this->buildQuery($this->filters($request))->limit(self::EXPORT_LIMIT);
+
+        $filename = 'don-vi-tinh-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($query) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+
+            fputcsv($out, array_map('csv_cell', UnitCsvImporter::TEMPLATE_HEADERS), ';');
+
+            foreach ($query->cursor() as $unit) {
+                fputcsv($out, [
+                    csv_cell($unit->name),
+                    csv_cell($unit->symbol),
+                    csv_cell($unit->type_label),
+                ], ';');
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * Resolve filters from the query string.
+     *
+     * @return array{q: string, type: string, sort: string}
+     */
+    private function filters(Request $request): array
+    {
+        return [
             'q' => trim((string) $request->query('q', '')),
             'type' => (string) $request->query('type', ''),
             'sort' => (string) $request->query('sort', 'type'),
         ];
+    }
 
+    /** @param  array{q: string, type: string, sort: string}  $filters */
+    private function buildQuery(array $filters): Builder
+    {
         $query = Unit::query()
             ->withCount(['ingredients', 'ingredientUnits'])
             ->when($filters['q'] !== '', function ($query) use ($filters) {
@@ -42,24 +104,12 @@ class UnitController extends Controller
             })
             ->when(array_key_exists($filters['type'], Unit::TYPES), fn ($query) => $query->where('type', $filters['type']));
 
-        $query = match ($filters['sort']) {
+        return match ($filters['sort']) {
             'name' => $query->orderBy('name'),
             'usage' => $query->orderByDesc('ingredients_count')->orderByDesc('ingredient_units_count'),
             'newest' => $query->orderByDesc('id'),
             default => $query->orderBy('type')->orderBy('name'),
         };
-
-        return view('ingredient::units.index', [
-            'units' => $query->get(),
-            'filters' => $filters,
-            'types' => Unit::TYPES,
-            'stats' => [
-                'total' => Unit::query()->count(),
-                'types' => Unit::query()->distinct()->count('type'),
-                'unused' => Unit::query()->doesntHave('ingredients')->doesntHave('ingredientUnits')->count(),
-                'links' => IngredientUnit::query()->count(),
-            ],
-        ]);
     }
 
     public function create(): View

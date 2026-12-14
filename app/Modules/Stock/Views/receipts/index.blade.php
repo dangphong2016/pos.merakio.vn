@@ -49,8 +49,11 @@
                     <i class="bi bi-truck me-1"></i> Nhà cung cấp
                 </a>
             @endif
-            <a class="btn btn-soft" href="{{ route('admin.stock.receipts.import') }}">
+            <a class="btn btn-brand" href="{{ route('admin.stock.receipts.import') }}">
                 <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
+            <a class="btn btn-brand" href="{{ route('admin.stock.receipts.export', array_filter(request()->query(), fn ($value) => $value !== '' && $value !== null)) }}">
+                <i class="bi bi-download me-1"></i> Xuất CSV
             </a>
             <a class="btn btn-brand" href="{{ route('admin.stock.receipts.create') }}">
                 <i class="bi bi-plus-lg me-1"></i> Lập phiếu nhập

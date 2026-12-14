@@ -2833,6 +2833,46 @@ a.pos-page-btn:hover {
     .pos-shift-banner .btn { width: 100%; }
 }
 
+/* --- Cảnh báo thực đơn POS trống (mất hết danh mục/sản phẩm active) ----- */
+.pos-catalog-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    border-radius: 12px;
+    background: var(--pos-red-soft);
+    border: 1px solid rgba(220, 38, 38, .35);
+    color: var(--pos-red);
+    font-size: 13px;
+    line-height: 1.45;
+}
+.pos-catalog-alert > .bi {
+    font-size: 20px;
+    line-height: 1.2;
+    flex: none;
+}
+.pos-catalog-alert__text {
+    flex: 1;
+    min-width: 0;
+}
+.pos-catalog-alert__text strong {
+    display: block;
+    font-weight: 800;
+    margin-bottom: 2px;
+}
+.pos-catalog-alert__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+}
+@media (max-width: 640px) {
+    .pos-catalog-alert { flex-wrap: wrap; }
+    .pos-catalog-alert__actions { width: 100%; }
+    .pos-catalog-alert__actions .btn { flex: 1; }
+}
+
 /* --- Topbar gọn trên màn hình hẹp --------------------------------------- */
 @media (max-width: 700px) {
     .pos-clock,

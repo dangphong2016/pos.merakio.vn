@@ -24,11 +24,11 @@
             </p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <a class="btn btn-soft" href="{{ route('admin.warehouses.import') }}">
-                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
-            </a>
             <a class="btn btn-soft" href="{{ route('admin.stock.inventory') }}">
                 <i class="bi bi-clipboard-check me-1"></i> Tồn kho
+            </a>
+            <a class="btn btn-brand" href="{{ route('admin.warehouses.import') }}">
+                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
             </a>
             <a class="btn btn-brand" href="{{ route('admin.warehouses.create') }}">
                 <i class="bi bi-plus-lg me-1"></i> Thêm kho

@@ -10,6 +10,7 @@ use App\Modules\Order\Models\Order;
 use App\Modules\Order\Models\Product;
 use App\Modules\Order\Models\ProductCategory;
 use App\Modules\Order\Models\ProductVariant;
+use App\Modules\Order\Support\CatalogHealth;
 use App\Modules\Product\Models\ProductVariantRecipe;
 use App\Modules\Product\Requests\ProductRequest;
 use App\Modules\Product\Support\ImageStore;
@@ -63,6 +64,7 @@ class ProductController extends Controller
             'archived' => $archived,
             'orderRefs' => $orderRefs['orders'],
             'openRefs' => $orderRefs['open'],
+            'catalogHealth' => CatalogHealth::check(),
         ]);
     }
 

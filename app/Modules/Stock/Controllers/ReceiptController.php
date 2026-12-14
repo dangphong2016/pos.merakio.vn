@@ -10,8 +10,10 @@ use App\Modules\Stock\Models\StockReceipt;
 use App\Modules\Stock\Models\Supplier;
 use App\Modules\Stock\Models\Warehouse;
 use App\Modules\Stock\Requests\StockReceiptRequest;
+use App\Modules\Stock\Support\StockLinePayload;
 use App\Modules\Stock\Support\StockReceiptCsvImporter;
 use App\Modules\Stock\Support\StockService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -22,29 +24,14 @@ class ReceiptController extends Controller
 {
     private const PER_PAGE = 15;
 
+    /** Max dòng hàng xuất ra CSV so a wide-open filter cannot exhaust memory/time. */
+    private const EXPORT_LIMIT = 20000;
+
     public function index(Request $request): View
     {
-        $filters = [
-            'q' => trim((string) $request->query('q', '')),
-            'supplier' => (int) $request->query('supplier', 0),
-            'from' => (string) $request->query('from', ''),
-            'to' => (string) $request->query('to', ''),
-        ];
+        $filters = $this->filters($request);
 
-        $query = StockReceipt::query()
-            ->with(['warehouse', 'supplierModel', 'creator'])
-            ->withCount('items')
-            ->when($filters['q'] !== '', function ($query) use ($filters) {
-                $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['q']).'%';
-                $query->where(function ($inner) use ($like) {
-                    $inner->where('code', 'like', $like)->orWhere('supplier', 'like', $like);
-                });
-            })
-            ->when($filters['supplier'] > 0, fn ($query) => $query->where('supplier_id', $filters['supplier']))
-            ->when($filters['from'] !== '', fn ($query) => $query->whereDate('receipt_date', '>=', $filters['from']))
-            ->when($filters['to'] !== '', fn ($query) => $query->whereDate('receipt_date', '<=', $filters['to']))
-            ->orderByDesc('receipt_date')
-            ->orderByDesc('id');
+        $query = $this->buildQuery($filters);
 
         return view('stock::receipts.index', [
             'receipts' => $query->paginate(self::PER_PAGE)->withQueryString(),
@@ -62,6 +49,110 @@ class ReceiptController extends Controller
     public function create(): View
     {
         return view('stock::receipts.form', $this->formData());
+    }
+
+    /**
+     * CSV export của danh sách phiếu nhập theo bộ lọc hiện tại
+     * (UTF-8 BOM + ";" cho Excel tiếng Việt). Mỗi dòng hàng của phiếu là
+     * một dòng CSV, kèm thông tin phiếu (mã, ngày, kho, nhà cung cấp, người lập).
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        $query = $this->buildQuery($this->filters($request))
+            ->with([
+                'items' => fn ($items) => $items->orderBy('id'),
+                'items.ingredient.baseUnit',
+                'items.product',
+            ])
+            ->limit(self::EXPORT_LIMIT);
+
+        $filename = 'phieu-nhap-kho-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($query) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+
+            fputcsv($out, array_map('csv_cell', [
+                'Mã phiếu', 'Ngày nhập', 'Kho', 'Nhà cung cấp', 'Ghi chú phiếu',
+                'Mã hàng', 'Tên hàng', 'Loại', 'Đơn vị nhập', 'Số lượng nhập',
+                'SL quy đổi', 'Đơn vị cơ sở', 'Đơn giá nhập (VNĐ)',
+                'Thành tiền (VNĐ)', 'Ghi chú dòng', 'Người lập',
+            ]), ';');
+
+            $rows = 0;
+
+            foreach ($query->cursor() as $receipt) {
+                foreach ($receipt->items as $item) {
+                    if (++$rows > self::EXPORT_LIMIT) {
+                        break 2;
+                    }
+
+                    $isIngredient = $item->item_type === \App\Modules\Stock\Models\StockReceiptItem::TYPE_INGREDIENT;
+                    $baseUnit = $isIngredient
+                        ? ($item->ingredient?->unitSymbol ?? '')
+                        : 'phần';
+                    $exportUnit = trim((string) ($item->unit_name ?? ''))
+                        ?: ($isIngredient ? ($item->ingredient?->unitSymbol ?? '') : '');
+
+                    fputcsv($out, [
+                        csv_cell($receipt->code),
+                        $receipt->receipt_date?->format('d/m/Y'),
+                        csv_cell($receipt->warehouse?->name),
+                        csv_cell($receipt->supplier_name),
+                        csv_cell($receipt->note),
+                        csv_cell($isIngredient ? $item->ingredient?->code : $item->product?->code),
+                        csv_cell($item->item_name),
+                        csv_cell($isIngredient ? 'Nguyên liệu' : 'Sản phẩm'),
+                        csv_cell($exportUnit),
+                        round((float) $item->quantity, 4),
+                        round((float) $item->base_quantity, 4),
+                        csv_cell($baseUnit),
+                        round((float) $item->unit_cost, 2),
+                        round((float) $item->line_total, 2),
+                        csv_cell($item->note),
+                        csv_cell($receipt->creator?->name),
+                    ], ';');
+                }
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * Resolve filters from the query string.
+     *
+     * @return array{q: string, supplier: int, from: string, to: string}
+     */
+    private function filters(Request $request): array
+    {
+        return [
+            'q' => trim((string) $request->query('q', '')),
+            'supplier' => (int) $request->query('supplier', 0),
+            'from' => (string) $request->query('from', ''),
+            'to' => (string) $request->query('to', ''),
+        ];
+    }
+
+    /** @param  array{q: string, supplier: int, from: string, to: string}  $filters */
+    private function buildQuery(array $filters): Builder
+    {
+        return StockReceipt::query()
+            ->with(['warehouse', 'supplierModel', 'creator'])
+            ->withCount('items')
+            ->when($filters['q'] !== '', function ($query) use ($filters) {
+                $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['q']).'%';
+                $query->where(function ($inner) use ($like) {
+                    $inner->where('code', 'like', $like)->orWhere('supplier', 'like', $like);
+                });
+            })
+            ->when($filters['supplier'] > 0, fn ($query) => $query->where('supplier_id', $filters['supplier']))
+            ->when($filters['from'] !== '', fn ($query) => $query->whereDate('receipt_date', '>=', $filters['from']))
+            ->when($filters['to'] !== '', fn ($query) => $query->whereDate('receipt_date', '<=', $filters['to']))
+            ->orderByDesc('receipt_date')
+            ->orderByDesc('id');
     }
 
     /** Trang nhập phiếu nhập kho từ CSV (kèm tải file mẫu). */
@@ -272,66 +363,20 @@ class ReceiptController extends Controller
     /**
      * @return array<string, mixed>
      */
+
+    /**
+     * Dữ liệu cho form lập phiếu: kho, nhà cung cấp và payload hàng hóa
+     * (nguyên liệu kèm đơn vị quy đổi, sản phẩm bán trực tiếp).
+     *
+     * @return array<string, mixed>
+     */
     private function formData(): array
     {
-        $ingredients = Ingredient::query()
-            ->with(['group', 'baseUnit', 'conversions.unit'])
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get();
-
-        $products = Product::query()
-            ->where('type', Product::TYPE_DIRECT)
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get();
-
-        $ingredientPayload = $ingredients->map(function (Ingredient $ingredient) {
-            $units = $ingredient->conversions
-                ->map(fn ($conversion) => [
-                    'id' => (int) $conversion->unit_id,
-                    'symbol' => (string) ($conversion->unit?->symbol ?? ''),
-                    'factor' => (float) $conversion->conversion_factor,
-                    'is_base' => (int) $conversion->unit_id === (int) $ingredient->unit_id,
-                ])
-                ->values()
-                ->all();
-
-            // Đảm bảo đơn vị cơ sở luôn có mặt, kể cả khi chưa khai báo quy đổi.
-            if (! collect($units)->contains(fn ($unit) => $unit['is_base'])) {
-                array_unshift($units, [
-                    'id' => (int) $ingredient->unit_id,
-                    'symbol' => $ingredient->unitSymbol,
-                    'factor' => 1.0,
-                    'is_base' => true,
-                ]);
-            }
-
-            return [
-                'id' => (int) $ingredient->id,
-                'code' => $ingredient->code,
-                'name' => $ingredient->name,
-                'group' => $ingredient->group?->name ?? '',
-                'base_unit' => $ingredient->unitSymbol,
-                'units' => $units,
-                'stock' => (float) $ingredient->stock_quantity,
-            ];
-        })->values()->all();
-
-        $productPayload = $products->map(fn (Product $product) => [
-            'id' => (int) $product->id,
-            'code' => $product->code,
-            'name' => $product->name,
-            'stock' => (float) $product->stock_quantity,
-        ])->values()->all();
-
         return [
             'warehouses' => Warehouse::query()->where('is_active', true)->orderBy('name')->get(),
             'suppliers' => Supplier::query()->where('is_active', true)->orderBy('name')->get(),
-            'ingredients' => $ingredients,
-            'products' => $products,
-            'ingredientPayload' => $ingredientPayload,
-            'productPayload' => $productPayload,
+            'ingredientPayload' => StockLinePayload::ingredients(),
+            'productPayload' => StockLinePayload::products(),
             'defaultWarehouse' => Warehouse::default(),
             'initialLines' => old('lines', []),
         ];

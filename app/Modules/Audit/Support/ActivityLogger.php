@@ -73,6 +73,9 @@ final class ActivityLogger
                 }
             }
 
+            $ip = $request?->ip();
+            $geo = GeoIpLocator::locate($ip);
+
             $log = ActivityLog::create([
                 'user_id' => $user?->id,
                 'user_name' => $user?->name,
@@ -88,7 +91,11 @@ final class ActivityLogger
                 'table_name' => $table?->name,
                 'amount' => $context['amount'] ?? null,
                 'meta' => $context['meta'] ?? null,
-                'ip_address' => $request?->ip(),
+                'ip_address' => $ip,
+                'geo_city' => $geo['city'] ?? null,
+                'geo_region' => $geo['region'] ?? null,
+                'geo_country' => $geo['country'] ?? null,
+                'geo_country_code' => $geo['country_code'] ?? null,
                 'user_agent' => $request ? mb_substr((string) $request->userAgent(), 0, 255) : null,
                 'created_at' => now(),
             ]);

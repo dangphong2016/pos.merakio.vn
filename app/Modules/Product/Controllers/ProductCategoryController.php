@@ -5,8 +5,10 @@ namespace App\Modules\Product\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Support\ActivityLogger;
 use App\Modules\Order\Models\ProductCategory;
+use App\Modules\Order\Support\CatalogHealth;
 use App\Modules\Product\Requests\ProductCategoryRequest;
 use App\Modules\Product\Support\ProductCategoryCsvImporter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -16,14 +18,80 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Quản lý danh mục món (Trà sữa, Cà phê, Topping…) cho menu POS và menu QR. */
 class ProductCategoryController extends Controller
 {
+    /** Max rows streamed to CSV so a wide-open filter cannot exhaust memory/time. */
+    private const EXPORT_LIMIT = 20000;
+
     public function index(Request $request): View
     {
-        $filters = [
+        $filters = $this->filters($request);
+
+        $query = $this->buildQuery($filters);
+
+
+        return view('product::categories.index', [
+            'categories' => $query->get(),
+            'filters' => $filters,
+            'catalogHealth' => CatalogHealth::check(),
+            'stats' => [
+                'total' => ProductCategory::query()->count(),
+                'active' => ProductCategory::query()->where('is_active', true)->count(),
+                'empty' => ProductCategory::query()->doesntHave('products')->count(),
+                'products' => \App\Modules\Order\Models\Product::query()->count(),
+            ],
+        ]);
+    }
+
+    /**
+     * CSV export of the current filter (UTF-8 BOM + ";" for Vietnamese Excel).
+     *
+     * Đúng 5 cột của ProductCategoryCsvImporter (TEMPLATE_HEADERS) nên file
+     * xuất ra nhập lại được qua trang Nhập CSV.
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        $query = $this->buildQuery($this->filters($request))->limit(self::EXPORT_LIMIT);
+
+        $filename = 'danh-muc-mon-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($query) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+
+            fputcsv($out, array_map('csv_cell', ProductCategoryCsvImporter::TEMPLATE_HEADERS), ';');
+
+            foreach ($query->cursor() as $category) {
+                fputcsv($out, [
+                    csv_cell($category->code),
+                    csv_cell($category->name),
+                    csv_cell($category->description),
+                    (int) $category->sort_order,
+                    csv_cell($category->is_active ? 'Đang hoạt động' : 'Tạm ẩn'),
+                ], ';');
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * Resolve filters from the query string.
+     *
+     * @return array{q: string, state: string, sort: string}
+     */
+    private function filters(Request $request): array
+    {
+        return [
             'q' => trim((string) $request->query('q', '')),
             'state' => (string) $request->query('state', ''),
             'sort' => (string) $request->query('sort', 'priority'),
         ];
+    }
 
+    /** @param  array{q: string, state: string, sort: string}  $filters */
+    private function buildQuery(array $filters): Builder
+    {
         $query = ProductCategory::query()
             ->withCount('products')
             ->when($filters['q'] !== '', function ($query) use ($filters) {
@@ -38,23 +106,12 @@ class ProductCategoryController extends Controller
             ->when($filters['state'] === 'active', fn ($query) => $query->where('is_active', true))
             ->when($filters['state'] === 'inactive', fn ($query) => $query->where('is_active', false));
 
-        $query = match ($filters['sort']) {
+        return match ($filters['sort']) {
             'name' => $query->orderBy('name'),
             'items' => $query->orderByDesc('products_count')->orderBy('name'),
             'newest' => $query->orderByDesc('created_at')->orderByDesc('id'),
             default => $query->orderBy('sort_order')->orderBy('name'),
         };
-
-        return view('product::categories.index', [
-            'categories' => $query->get(),
-            'filters' => $filters,
-            'stats' => [
-                'total' => ProductCategory::query()->count(),
-                'active' => ProductCategory::query()->where('is_active', true)->count(),
-                'empty' => ProductCategory::query()->doesntHave('products')->count(),
-                'products' => \App\Modules\Order\Models\Product::query()->count(),
-            ],
-        ]);
     }
 
     public function create(): View

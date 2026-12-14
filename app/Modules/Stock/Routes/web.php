@@ -29,6 +29,7 @@ Route::middleware(['auth', 'admin.only'])
     ->prefix('admin/stock')
     ->name('admin.stock.')
     ->group(function () {
+        Route::get('export', [InventoryController::class, 'export'])->name('export');
         Route::get('/', [InventoryController::class, 'index'])->name('inventory');
         Route::post('adjust', [InventoryController::class, 'adjust'])->name('adjust');
         Route::post('threshold', [InventoryController::class, 'threshold'])->name('threshold');
@@ -37,6 +38,7 @@ Route::middleware(['auth', 'admin.only'])
         Route::get('receipts/import/template', [ReceiptController::class, 'importTemplate'])->name('receipts.import.template');
         Route::post('receipts/import', [ReceiptController::class, 'importStore'])->name('receipts.import.store');
 
+        Route::get('receipts/export', [ReceiptController::class, 'export'])->name('receipts.export');
         Route::get('receipts', [ReceiptController::class, 'index'])->name('receipts.index');
         Route::get('receipts/create', [ReceiptController::class, 'create'])->name('receipts.create');
         Route::post('receipts', [ReceiptController::class, 'store'])->name('receipts.store');
@@ -46,6 +48,7 @@ Route::middleware(['auth', 'admin.only'])
         Route::get('issues/import/template', [IssueController::class, 'importTemplate'])->name('issues.import.template');
         Route::post('issues/import', [IssueController::class, 'importStore'])->name('issues.import.store');
 
+        Route::get('issues/export', [IssueController::class, 'export'])->name('issues.export');
         Route::get('issues', [IssueController::class, 'index'])->name('issues.index');
         Route::get('issues/create', [IssueController::class, 'create'])->name('issues.create');
         Route::post('issues', [IssueController::class, 'store'])->name('issues.store');
@@ -61,6 +64,7 @@ Route::middleware(['auth', 'admin.only'])
                 Route::get('import/template', [SupplierController::class, 'importTemplate'])->name('import.template');
                 Route::post('import', [SupplierController::class, 'importStore'])->name('import.store');
 
+                Route::get('export', [SupplierController::class, 'export'])->name('export');
                 Route::get('/', [SupplierController::class, 'index'])->name('index');
                 Route::get('create', [SupplierController::class, 'create'])->name('create');
                 Route::post('/', [SupplierController::class, 'store'])->name('store');

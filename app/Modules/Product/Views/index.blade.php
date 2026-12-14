@@ -37,6 +37,12 @@
             </p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            @if (! empty($catalogHealth))
+                <span class="chip {{ $catalogHealth['ok'] ? 'chip--green' : 'chip--danger' }}"
+                      title="{{ $catalogHealth['ok'] ? 'Số món đang bán được trên menu POS' : $catalogHealth['summary'] }}">
+                    <i class="bi bi-grid-3x3-gap"></i> Menu POS: {{ number_format($catalogHealth['counts']['priced'], 0, ',', '.') }} món
+                </span>
+            @endif
             <a class="btn btn-soft" href="{{ route('admin.products.categories.index') }}">
                 <i class="bi bi-collection me-1"></i> Danh mục món
             </a>
@@ -65,6 +71,8 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
         </div>
     @endif
+
+    @include('product::partials.catalog-alert')
 
     @if ($stats['no_variant'] > 0)
         <div class="alert alert-warning d-flex align-items-start gap-2 pd-flash" role="alert">

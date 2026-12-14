@@ -52,6 +52,9 @@ Máy chủ kiểm tra lại `footprint` trước khi `forceDelete`, không tin v
 
 ## 3. Chốt chặn an toàn
 
+- **Tên đăng nhập bất biến sau khi tạo**: form sửa hiển thị dạng chỉ-đọc và máy
+  chủ bỏ qua mọi `username` gửi kèm khi cập nhật. Gõ nhầm tên đăng nhập thì lưu
+  trữ tài khoản đó, xoá vĩnh viễn (khi chưa có giao dịch) rồi tạo lại.
 - Không thể tự khoá, tự lưu trữ, tự đổi vai trò của chính mình.
 - Luôn phải còn **ít nhất một admin đang hoạt động**; hạ quyền / khoá / lưu trữ
   admin cuối cùng bị từ chối.
@@ -78,6 +81,6 @@ $env:DB_CONNECTION='mysql'; $env:DB_DATABASE='admin_sieuthitrasua'
 D:\laragon\bin\php\php-8.4.5-nts-Win32-vs17-x64\php.exe artisan test tests/Feature/UserAccountManagementTest.php
 ```
 
-11 test bao phủ: phân quyền, tạo/sửa, trùng username (kể cả tài khoản lưu trữ),
+12 test bao phủ: phân quyền, tạo/sửa, username bất biến khi sửa, trùng username (kể cả tài khoản lưu trữ),
 lưu trữ giữ nguyên `orders.created_by`, chặn đăng nhập sau lưu trữ, chặn purge khi
 còn dấu vết, purge khi sạch, khôi phục, tự khoá mình, admin cuối cùng.

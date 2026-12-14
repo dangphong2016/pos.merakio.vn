@@ -22,6 +22,9 @@ class SupplierController extends Controller
 {
     private const PER_PAGE = 20;
 
+    /** Max rows streamed to CSV so a wide-open filter cannot exhaust memory/time. */
+    private const EXPORT_LIMIT = 20000;
+
     public function index(Request $request): View
     {
         $filters = [
@@ -56,6 +59,64 @@ class SupplierController extends Controller
                 'linked' => Supplier::query()->has('receipts')->count(),
                 'purchase' => (float) StockReceipt::query()->whereNotNull('supplier_id')->sum('total_amount'),
             ],
+        ]);
+    }
+
+    /**
+     * CSV export of the current filter (UTF-8 BOM + ";" for Vietnamese Excel).
+     *
+     * Đúng 8 cột của SupplierCsvImporter (TEMPLATE_HEADERS) nên file xuất ra
+     * nhập lại được qua trang Nhập CSV. Trạng thái dùng "Đang bật"/"Tạm ngưng"
+     * đúng định dạng importer chấp nhận.
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        $filters = [
+            'q' => trim((string) $request->query('q', '')),
+            'state' => (string) $request->query('state', ''),
+        ];
+
+        $query = Supplier::query()
+            ->when($filters['q'] !== '', function ($query) use ($filters) {
+                $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['q']).'%';
+
+                $query->where(function ($inner) use ($like) {
+                    $inner->where('name', 'like', $like)
+                        ->orWhere('code', 'like', $like)
+                        ->orWhere('contact_person', 'like', $like)
+                        ->orWhere('phone', 'like', $like)
+                        ->orWhere('email', 'like', $like);
+                });
+            })
+            ->when($filters['state'] === 'active', fn ($query) => $query->where('is_active', true))
+            ->when($filters['state'] === 'inactive', fn ($query) => $query->where('is_active', false))
+            ->orderBy('name')
+            ->limit(self::EXPORT_LIMIT);
+
+        $filename = 'nha-cung-cap-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($query) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+
+            fputcsv($out, array_map('csv_cell', SupplierCsvImporter::TEMPLATE_HEADERS), ';', '"', '');
+
+            foreach ($query->cursor() as $supplier) {
+                fputcsv($out, [
+                    csv_cell($supplier->code),
+                    csv_cell($supplier->name),
+                    csv_cell($supplier->contact_person),
+                    csv_cell($supplier->phone),
+                    csv_cell($supplier->email),
+                    csv_cell($supplier->address),
+                    csv_cell($supplier->note),
+                    csv_cell($supplier->is_active ? 'Đang bật' : 'Tạm ngưng'),
+                ], ';', '"', '');
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
 

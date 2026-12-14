@@ -58,6 +58,8 @@
         </div>
     @endif
 
+    @include('order::pos.partials.catalog-alert')
+
     @php
         $stockProblems = (int) ($stockAlerts['out'] ?? 0) + (int) ($stockAlerts['low'] ?? 0);
     @endphp

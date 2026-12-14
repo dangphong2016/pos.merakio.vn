@@ -31,11 +31,14 @@
             </p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <a class="btn btn-soft" href="{{ route('admin.stock.suppliers.import') }}">
-                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
-            </a>
             <a class="btn btn-soft" href="{{ route('admin.stock.receipts.index') }}">
                 <i class="bi bi-box-arrow-in-down me-1"></i> Phiếu nhập
+            </a>
+            <a class="btn btn-brand" href="{{ route('admin.stock.suppliers.import') }}">
+                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
+            <a class="btn btn-brand" href="{{ route('admin.stock.suppliers.export', array_filter(request()->query(), fn ($value) => $value !== '' && $value !== null)) }}">
+                <i class="bi bi-download me-1"></i> Xuất CSV
             </a>
             <a class="btn btn-brand" href="{{ route('admin.stock.suppliers.create') }}">
                 <i class="bi bi-plus-lg me-1"></i> Thêm nhà cung cấp

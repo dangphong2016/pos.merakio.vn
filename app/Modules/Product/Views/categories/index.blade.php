@@ -27,11 +27,20 @@
             </p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            @if (! empty($catalogHealth))
+                <span class="chip {{ $catalogHealth['ok'] ? 'chip--green' : 'chip--danger' }}"
+                      title="{{ $catalogHealth['ok'] ? 'Số món đang bán được trên menu POS' : $catalogHealth['summary'] }}">
+                    <i class="bi bi-grid-3x3-gap"></i> Menu POS: {{ number_format($catalogHealth['counts']['priced'], 0, ',', '.') }} món
+                </span>
+            @endif
             <a class="btn btn-soft" href="{{ route('admin.products.index') }}">
                 <i class="bi bi-cup-straw me-1"></i> Sản phẩm
             </a>
-            <a class="btn btn-soft" href="{{ route('admin.products.categories.import') }}">
+            <a class="btn btn-brand" href="{{ route('admin.products.categories.import') }}">
                 <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
+            <a class="btn btn-brand" href="{{ route('admin.products.categories.export', array_filter(request()->query(), fn ($value) => $value !== '' && $value !== null)) }}">
+                <i class="bi bi-download me-1"></i> Xuất CSV
             </a>
             <a class="btn btn-brand" href="{{ route('admin.products.categories.create') }}">
                 <i class="bi bi-plus-lg me-1"></i> Thêm danh mục
@@ -52,6 +61,8 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
         </div>
     @endif
+
+    @include('product::partials.catalog-alert')
 
     <div class="stat-strip">
         <div class="stat-card">

@@ -3,6 +3,7 @@
 namespace App\Modules\Audit\Models;
 
 use App\Models\User;
+use App\Modules\Audit\Support\GeoIpLocator;
 use App\Modules\Order\Models\Order;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +30,10 @@ use Illuminate\Support\Str;
  * @property string|null $amount
  * @property array<string, mixed>|null $meta
  * @property string|null $ip_address
+ * @property string|null $geo_city
+ * @property string|null $geo_region
+ * @property string|null $geo_country
+ * @property string|null $geo_country_code
  * @property string|null $user_agent
  * @property Carbon $created_at
  */
@@ -324,9 +329,112 @@ class ActivityLog extends Model
                     $inner->where('description', 'like', $like)
                         ->orWhere('order_code', 'like', $like)
                         ->orWhere('user_name', 'like', $like)
-                        ->orWhere('table_name', 'like', $like);
+                        ->orWhere('table_name', 'like', $like)
+                        ->orWhere('ip_address', 'like', $like)
+                        ->orWhere('geo_city', 'like', $like)
+                        ->orWhere('geo_region', 'like', $like)
+                        ->orWhere('geo_country', 'like', $like)
+                        ->orWhere('user_agent', 'like', $like);
                 });
             });
+    }
+
+    /**
+     * Friendly browser + OS label parsed from the raw user agent,
+     * e.g. "Chrome 159 · Windows 10/11" or "curl 8.23 · —".
+     */
+    public function getBrowserLabelAttribute(): ?string
+    {
+        $ua = trim((string) ($this->user_agent ?? ''));
+
+        if ($ua === '') {
+            return null;
+        }
+
+        [$browser, $os] = self::parseUserAgent($ua);
+
+        return $os !== null && $os !== '' ? $browser.' · '.$os : $browser;
+    }
+
+    /**
+     * Nhãn vị trí đầy đủ: "Thủ Đức, TP. Hồ Chí Minh, Việt Nam".
+     */
+    public function getGeoLabelAttribute(): ?string
+    {
+        return GeoIpLocator::label($this->geo_city, $this->geo_region, $this->geo_country);
+    }
+
+    /** Nhãn vị trí ngắn cho badge: thành phố → vùng → quốc gia. */
+    public function getGeoShortAttribute(): ?string
+    {
+        foreach ([$this->geo_city, $this->geo_region, $this->geo_country] as $part) {
+            if (is_string($part) && trim($part) !== '') {
+                return trim($part);
+            }
+        }
+
+        return null;
+    }
+
+    public function getBrowserIconAttribute(): string
+    {
+        $ua = (string) ($this->user_agent ?? '');
+
+        return match (true) {
+            str_contains($ua, 'Edg') => 'bi-browser-edge',
+            str_contains($ua, 'Firefox') || str_contains($ua, 'FxiOS') => 'bi-browser-firefox',
+            str_contains($ua, 'Safari') && ! str_contains($ua, 'Chrome') => 'bi-browser-safari',
+            str_contains($ua, 'Chrome') || str_contains($ua, 'CriOS') => 'bi-browser-chrome',
+            str_contains($ua, 'curl/') || str_contains($ua, 'Postman') || $ua === 'node' => 'bi-terminal',
+            str_contains($ua, 'Mobile') || str_contains($ua, 'Android') => 'bi-phone',
+            default => 'bi-browser-chrome',
+        };
+    }
+
+    /**
+     * @return array{0: string, 1: string|null} [browser label, OS label]
+     */
+    private static function parseUserAgent(string $ua): array
+    {
+        // --- OS (checked before browser: Android/iOS UAs also contain Chrome/Safari) ---
+        $os = match (true) {
+            (bool) preg_match('/Windows NT 10\.0/', $ua) => 'Windows 10/11',
+            (bool) preg_match('/Windows NT/', $ua) => 'Windows',
+            (bool) preg_match('/Android ([\d.]+)/', $ua, $m) => 'Android '.$m[1],
+            str_contains($ua, 'Android') => 'Android',
+            (bool) preg_match('/iPhone; CPU.*OS ([\d_]+)/', $ua, $m) => 'iOS '.str_replace('_', '.', $m[1]),
+            str_contains($ua, 'iPhone') || str_contains($ua, 'iPad') || str_contains($ua, 'iPod') => 'iOS',
+            (bool) preg_match('/Mac OS X ([\d._]+)/', $ua, $m) => 'macOS '.str_replace('_', '.', $m[1]),
+            str_contains($ua, 'Macintosh') => 'macOS',
+            str_contains($ua, 'CrOS') => 'ChromeOS',
+            str_contains($ua, 'Linux') => 'Linux',
+            default => null,
+        };
+
+        // --- Browser (order matters: Edge/Opera/Samsung UAs also contain Chrome) ---
+        $browser = match (true) {
+            (bool) preg_match('/(?:EdgiOS|EdgA|Edg|Edge)\/([\d.]+)/', $ua, $m) => 'Edge '.$m[1],
+            (bool) preg_match('/(?:OPR|Opera)\/([\d.]+)/', $ua, $m) => 'Opera '.$m[1],
+            (bool) preg_match('/SamsungBrowser\/([\d.]+)/', $ua, $m) => 'Samsung Internet '.$m[1],
+            (bool) preg_match('/YaBrowser\/([\d.]+)/', $ua, $m) => 'Yandex '.$m[1],
+            (bool) preg_match('/Vivaldi\/([\d.]+)/', $ua, $m) => 'Vivaldi '.$m[1],
+            (bool) preg_match('/(?:Firefox|FxiOS)\/([\d.]+)/', $ua, $m) => 'Firefox '.$m[1],
+            (bool) preg_match('/HeadlessChrome\/([\d.]+)/', $ua, $m) => 'Headless Chrome '.$m[1],
+            (bool) preg_match('/(?:Chrome|CriOS)\/([\d.]+)/', $ua, $m) => 'Chrome '.$m[1],
+            (bool) preg_match('/Version\/([\d.]+).*Safari/', $ua, $m) => 'Safari '.$m[1],
+            str_contains($ua, 'Safari') => 'Safari',
+            (bool) preg_match('/MSIE ([\d.]+)/', $ua, $m) => 'Internet Explorer '.$m[1],
+            str_contains($ua, 'Trident') => 'Internet Explorer',
+            (bool) preg_match('/curl\/([\d.]+)/', $ua, $m) => 'curl '.$m[1],
+            (bool) preg_match('/PostmanRuntime\/([\d.]+)/', $ua, $m) => 'Postman '.$m[1],
+            (bool) preg_match('/python-requests\/([\d.]+)/', $ua, $m) => 'Python requests '.$m[1],
+            default => strtok($ua, ' ') ?: $ua,
+        };
+
+        // Trim trailing ".0.0.0" noise from Chrome-style versions (159.0.0.0 -> 159).
+        $browser = (string) preg_replace('/(\d+)\.0+(\.0+)*$/', '$1', $browser);
+
+        return [$browser, $os];
     }
 
     public function getActionLabelAttribute(): string

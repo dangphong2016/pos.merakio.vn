@@ -21,6 +21,7 @@ Route::middleware(['auth', 'admin.only'])
             Route::get('import/template', [ProductCategoryController::class, 'importTemplate'])->name('import.template');
             Route::post('import', [ProductCategoryController::class, 'importStore'])->name('import.store');
 
+            Route::get('export', [ProductCategoryController::class, 'export'])->name('export');
             Route::get('/', [ProductCategoryController::class, 'index'])->name('index');
             Route::get('create', [ProductCategoryController::class, 'create'])->name('create');
             Route::post('/', [ProductCategoryController::class, 'store'])->name('store');

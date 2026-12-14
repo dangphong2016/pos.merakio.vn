@@ -33,6 +33,12 @@
             <a class="btn btn-soft" href="{{ route('admin.activity.index') }}">
                 <i class="bi bi-clipboard-data me-1"></i> Nhật ký hoạt động
             </a>
+            <a class="btn btn-brand" href="{{ route('admin.users.import') }}">
+                <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
+            <a class="btn btn-brand" href="{{ route('admin.users.export', array_filter(request()->query(), fn ($value) => $value !== '' && $value !== null)) }}">
+                <i class="bi bi-download me-1"></i> Xuất CSV
+            </a>
             <a class="btn btn-brand" href="{{ route('admin.users.create') }}">
                 <i class="bi bi-person-plus me-1"></i> Tạo tài khoản
             </a>

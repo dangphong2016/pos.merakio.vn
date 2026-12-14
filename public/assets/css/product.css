@@ -2240,3 +2240,21 @@ html[data-pos-ui="dark"] .pd-required.is-on {
     background: rgba(16, 185, 129, .16);
     border-color: rgba(16, 185, 129, .35);
 }
+
+/* --- Cảnh báo thực đơn POS trống (Sản phẩm / Danh mục) ------------------ */
+.pd-catalog-alert {
+    align-items: flex-start;
+}
+.pd-catalog-alert .bi {
+    flex: none;
+    font-size: 18px;
+}
+.pd-catalog-alert .btn {
+    flex: none;
+}
+@media (max-width: 640px) {
+    .pd-catalog-alert .btn {
+        width: 100%;
+        white-space: normal;
+    }
+}

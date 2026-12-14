@@ -12,9 +12,11 @@ use App\Modules\Stock\Models\Warehouse;
 use App\Modules\Stock\Requests\StockAdjustRequest;
 use App\Modules\Stock\Requests\StockThresholdRequest;
 use App\Modules\Stock\Support\StockService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Tổng quan tồn kho + điều chỉnh nhanh theo kiểm kê.
@@ -27,53 +29,15 @@ class InventoryController extends Controller
 {
     private const PER_PAGE = 12;
 
+    /** Max rows streamed to CSV so a wide-open filter cannot exhaust memory/time. */
+    private const EXPORT_LIMIT = 20000;
+
     public function index(Request $request): View
     {
-        $filters = [
-            'q' => trim((string) $request->query('q', '')),
-            'state' => (string) $request->query('state', ''),
-            'sort' => (string) $request->query('sort', 'name'),
-        ];
+        $filters = $this->inventoryFilters($request);
 
-        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['q']).'%';
-
-        $ingredientQuery = Ingredient::query()
-            ->with(['group', 'baseUnit', 'conversions.unit'])
-            ->when($filters['q'] !== '', function ($query) use ($like) {
-                $query->where(function ($inner) use ($like) {
-                    $inner->where('name', 'like', $like)->orWhere('code', 'like', $like);
-                });
-            })
-            ->when($filters['state'] === 'out', fn ($query) => $query->where('stock_quantity', '<=', 0))
-            ->when($filters['state'] === 'low', fn ($query) => $query
-                ->where('low_stock_threshold', '>', 0)
-                ->whereColumn('stock_quantity', '<=', 'low_stock_threshold'));
-
-        $productQuery = Product::query()
-            ->with('category')
-            ->where('type', Product::TYPE_DIRECT)
-            ->when($filters['q'] !== '', function ($query) use ($like) {
-                $query->where(function ($inner) use ($like) {
-                    $inner->where('name', 'like', $like)->orWhere('code', 'like', $like);
-                });
-            })
-            ->when($filters['state'] === 'out', fn ($query) => $query->where('stock_quantity', '<=', 0))
-            ->when($filters['state'] === 'low', fn ($query) => $query
-                ->where('low_stock_threshold', '>', 0)
-                ->whereColumn('stock_quantity', '<=', 'low_stock_threshold'));
-
-        $ingredientQuery = match ($filters['sort']) {
-            'stock_asc' => $ingredientQuery->orderBy('stock_quantity')->orderBy('name'),
-            'stock_desc' => $ingredientQuery->orderByDesc('stock_quantity')->orderBy('name'),
-            'value' => $ingredientQuery->orderByRaw('stock_quantity * reference_price desc'),
-            default => $ingredientQuery->orderBy('name'),
-        };
-
-        $productQuery = match ($filters['sort']) {
-            'stock_asc' => $productQuery->orderBy('stock_quantity')->orderBy('name'),
-            'stock_desc' => $productQuery->orderByDesc('stock_quantity')->orderBy('name'),
-            default => $productQuery->orderBy('name'),
-        };
+        $ingredientQuery = $this->ingredientStockQuery($filters);
+        $productQuery = $this->productStockQuery($filters);
 
         $ingredients = $ingredientQuery->paginate(self::PER_PAGE, ['*'], 'page_ig')->withQueryString();
         $products = $productQuery->paginate(self::PER_PAGE, ['*'], 'page_pr')->withQueryString();
@@ -131,6 +95,140 @@ class InventoryController extends Controller
             'filters' => $filters,
             'warehouse' => Warehouse::default(),
         ]);
+    }
+
+    /**
+     * CSV export of the current filter (UTF-8 BOM + ";" for Vietnamese Excel).
+     *
+     * Dùng đúng query/filter/sort như trang index nên file khớp màn hình:
+     * nguyên liệu trước, sản phẩm direct sau, cùng thứ tự đang xem.
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        $filters = $this->inventoryFilters($request);
+
+        $ingredients = $this->ingredientStockQuery($filters)->limit(self::EXPORT_LIMIT);
+        $products = $this->productStockQuery($filters)->limit(self::EXPORT_LIMIT);
+
+        $productCosts = $this->latestProductCosts(
+            $products->get(['id'])->pluck('id')->all()
+        );
+
+        $stateLabel = static fn (float $stock, float $threshold): string => $stock <= 0
+            ? 'Hết hàng'
+            : ($threshold > 0 && $stock <= $threshold ? 'Sắp hết' : 'Đủ hàng');
+
+        $filename = 'ton-kho-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($ingredients, $products, $productCosts, $stateLabel) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+
+            fputcsv($out, array_map('csv_cell', [
+                'Loại', 'Mã', 'Tên', 'Nhóm/Danh mục', 'Đơn vị tính', 'Tồn kho',
+                'Ngưỡng cảnh báo', 'Giá vốn/Giá tham chiếu', 'Giá trị tồn', 'Tình trạng',
+            ]), ';');
+
+            foreach ($ingredients->cursor() as $ingredient) {
+                $referencePrice = (float) $ingredient->reference_price;
+                $stock = (float) $ingredient->stock_quantity;
+
+                fputcsv($out, [
+                    csv_cell('Nguyên liệu'),
+                    csv_cell($ingredient->code),
+                    csv_cell($ingredient->name),
+                    csv_cell($ingredient->group?->name),
+                    csv_cell($ingredient->baseUnit?->symbol),
+                    round($stock, 4),
+                    round((float) $ingredient->low_stock_threshold, 4),
+                    $referencePrice,
+                    round($stock * $referencePrice, 2),
+                    csv_cell($stateLabel($stock, (float) $ingredient->low_stock_threshold)),
+                ], ';');
+            }
+
+            foreach ($products->cursor() as $product) {
+                $unitCost = (float) ($productCosts[$product->id] ?? 0);
+                $stock = (float) $product->stock_quantity;
+
+                fputcsv($out, [
+                    csv_cell('Sản phẩm bán trực tiếp'),
+                    csv_cell($product->code),
+                    csv_cell($product->name),
+                    csv_cell($product->category?->name),
+                    csv_cell('phần'),
+                    round($stock, 4),
+                    round((float) $product->low_stock_threshold, 4),
+                    $unitCost,
+                    round($stock * $unitCost, 2),
+                    csv_cell($stateLabel($stock, (float) $product->low_stock_threshold)),
+                ], ';');
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /** @return array{q: string, state: string, sort: string} */
+    private function inventoryFilters(Request $request): array
+    {
+        return [
+            'q' => trim((string) $request->query('q', '')),
+            'state' => (string) $request->query('state', ''),
+            'sort' => (string) $request->query('sort', 'name'),
+        ];
+    }
+
+    /** @param  array{q: string, state: string, sort: string}  $filters */
+    private function ingredientStockQuery(array $filters): Builder
+    {
+        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['q']).'%';
+
+        $query = Ingredient::query()
+            ->with(['group', 'baseUnit', 'conversions.unit'])
+            ->when($filters['q'] !== '', function ($query) use ($like) {
+                $query->where(function ($inner) use ($like) {
+                    $inner->where('name', 'like', $like)->orWhere('code', 'like', $like);
+                });
+            })
+            ->when($filters['state'] === 'out', fn ($query) => $query->where('stock_quantity', '<=', 0))
+            ->when($filters['state'] === 'low', fn ($query) => $query
+                ->where('low_stock_threshold', '>', 0)
+                ->whereColumn('stock_quantity', '<=', 'low_stock_threshold'));
+
+        return match ($filters['sort']) {
+            'stock_asc' => $query->orderBy('stock_quantity')->orderBy('name'),
+            'stock_desc' => $query->orderByDesc('stock_quantity')->orderBy('name'),
+            'value' => $query->orderByRaw('stock_quantity * reference_price desc'),
+            default => $query->orderBy('name'),
+        };
+    }
+
+    /** @param  array{q: string, state: string, sort: string}  $filters */
+    private function productStockQuery(array $filters): Builder
+    {
+        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['q']).'%';
+
+        $query = Product::query()
+            ->with('category')
+            ->where('type', Product::TYPE_DIRECT)
+            ->when($filters['q'] !== '', function ($query) use ($like) {
+                $query->where(function ($inner) use ($like) {
+                    $inner->where('name', 'like', $like)->orWhere('code', 'like', $like);
+                });
+            })
+            ->when($filters['state'] === 'out', fn ($query) => $query->where('stock_quantity', '<=', 0))
+            ->when($filters['state'] === 'low', fn ($query) => $query
+                ->where('low_stock_threshold', '>', 0)
+                ->whereColumn('stock_quantity', '<=', 'low_stock_threshold'));
+
+        return match ($filters['sort']) {
+            'stock_asc' => $query->orderBy('stock_quantity')->orderBy('name'),
+            'stock_desc' => $query->orderByDesc('stock_quantity')->orderBy('name'),
+            default => $query->orderBy('name'),
+        };
     }
 
     public function adjust(StockAdjustRequest $request): RedirectResponse

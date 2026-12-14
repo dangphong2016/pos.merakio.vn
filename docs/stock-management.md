@@ -45,6 +45,18 @@ Ví dụ đường cơ sở `g`: `kg → 1000`, `bao → 5000`. Giá nhập lưu
 
 Nhân viên (trừ tài khoản bếp — `RestrictKitchenDevice` chặn mặc định) được thao tác. Menu: mục **Kho hàng** trong `resources/views/layouts/partials/nav-menu.blade.php`.
 
+### Chọn hàng hóa trong phiếu (tìm kiếm, không dùng select dài)
+
+Form lập phiếu nhập/xuất dùng ô chọn có tìm kiếm cho **Nguyên liệu / Sản phẩm** và **Đơn vị**:
+
+- Gõ không dấu vẫn khớp tên/mã (`duong` → “Đường cát”, `TRA` → `TRA-OLONG`); ưu tiên mục bắt đầu bằng từ khóa.
+- Danh sách dài chỉ render 60 dòng đầu, footer báo `Đang hiển thị 60/84 — nhập thêm để thu hẹp`.
+- Phím: `↑`/`↓` di chuyển, `Enter` chọn, `Esc` đóng và khôi phục nhãn cũ, `Tab` đóng.
+- Chọn nguyên liệu tự gán đơn vị cơ sở; đổi đơn vị bằng ô bên cạnh (hiện hệ số quy đổi, vd `1 thùng = 24 lon`).
+- Id thật vẫn nằm trong `<input type="hidden">` với đúng tên cũ (`lines[n][ingredient_id]`, `lines[n][unit_id]`, `lines[n][product_id]`) nên `StockReceiptRequest`/`StockIssueRequest` và `StockService` không đổi.
+- Khi validate lỗi, form nạp lại dòng cũ và tự dựng lại nhãn từ id.
+- Màn hẹp (≤992px): ô hàng hóa và đơn vị chiếm trọn hàng, menu rộng bằng ô để không tràn viewport.
+
 ### Danh mục nhà cung cấp
 
 - Chỉ `role = admin` truy cập (`admin.only` + `SupplierRequest::authorize()`), menu ẩn với nhân viên/quản lý.
@@ -62,7 +74,10 @@ Nhân viên (trừ tài khoản bếp — `RestrictKitchenDevice` chặn mặc �
 | `app/Modules/Stock/Controllers/*` | `InventoryController`, `ReceiptController`, `IssueController`, `MovementController`, `SupplierController`. |
 | `app/Modules/Stock/Requests/*` | Validate phiếu nhập/xuất, điều chỉnh và ngưỡng; kiểm tra đơn vị thuộc nguyên liệu, sản phẩm phải là direct. |
 | `app/Modules/Stock/Views/*` | Giao diện namespace `stock::`. |
-| `public/assets/css/stock.css` | Khối `st-*`, dùng token màu của `pos.css` (sáng / tương phản / tối). |
+| `app/Modules/Stock/Views/partials/line-item-fields.blade.php` | Hai trường chọn hàng + đơn vị của một dòng phiếu, dùng chung cho phiếu nhập và phiếu xuất. |
+| `app/Modules/Stock/Support/StockLinePayload.php` | Payload Alpine cho nguyên liệu (kèm đơn vị quy đổi, đơn vị cơ sở đứng đầu) và sản phẩm direct. |
+| `public/assets/js/stock-lines.js` | `window.stockLineForm` — state dòng hàng, tìm kiếm không dấu, bàn phím, tính tiền/quy đổi. |
+| `public/assets/css/stock.css` | Khối `st-*` và `st-pick__*`, dùng token màu của `pos.css` (sáng / tương phản / tối). |
 
 ## Ghi chú kỹ thuật
 

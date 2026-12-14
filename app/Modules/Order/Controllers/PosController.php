@@ -10,6 +10,7 @@ use App\Modules\Order\Models\Order;
 use App\Modules\Order\Models\ProductCategory;
 use App\Modules\Order\Support\BoardBroadcaster;
 use App\Modules\Order\Support\BoardState;
+use App\Modules\Order\Support\CatalogHealth;
 use App\Modules\Order\Support\OrderPayload;
 use App\Modules\Shift\Models\Shift;
 use Illuminate\Http\JsonResponse;
@@ -44,6 +45,7 @@ class PosController extends Controller
             'activeShift' => Shift::activeFor(auth()->id()),
             'takeawayChannels' => Order::channels(Order::TAKEAWAY_CHANNELS),
             'stockAlerts' => \App\Modules\Stock\Support\StockAlertService::counts(),
+            'catalogHealth' => CatalogHealth::check(),
         ]);
     }
 
@@ -319,6 +321,7 @@ class PosController extends Controller
             'mergeStaleCount' => $mergeStaleCount,
             'takeawayChannels' => Order::channels(Order::TAKEAWAY_CHANNELS),
             'checkoutShift' => $checkoutShift,
+            'catalogHealth' => CatalogHealth::check(),
         ]);
     }
 

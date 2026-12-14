@@ -8,6 +8,7 @@ use App\Modules\Ingredient\Models\Ingredient;
 use App\Modules\Ingredient\Models\IngredientGroup;
 use App\Modules\Ingredient\Requests\IngredientGroupRequest;
 use App\Modules\Ingredient\Support\IngredientGroupCsvImporter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -17,14 +18,76 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Quản lý nhóm nguyên liệu (Trà, Sữa, Đường, Topping...). */
 class IngredientGroupController extends Controller
 {
+    /** Max rows streamed to CSV so a wide-open filter cannot exhaust memory/time. */
+    private const EXPORT_LIMIT = 20000;
+
     public function index(Request $request): View
     {
-        $filters = [
+        $filters = $this->filters($request);
+
+        return view('ingredient::groups.index', [
+            'groups' => $this->buildQuery($filters)->get(),
+            'filters' => $filters,
+            'stats' => [
+                'total' => IngredientGroup::query()->count(),
+                'active' => IngredientGroup::query()->where('is_active', true)->count(),
+                'empty' => IngredientGroup::query()->doesntHave('ingredients')->count(),
+                'ingredients' => Ingredient::query()->count(),
+            ],
+        ]);
+    }
+
+    /**
+     * CSV export of the current filter (UTF-8 BOM + ";" for Vietnamese Excel).
+     *
+     * Đúng 5 cột của IngredientGroupCsvImporter (TEMPLATE_HEADERS) nên file
+     * xuất ra nhập lại được qua trang Nhập CSV.
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        $query = $this->buildQuery($this->filters($request))->limit(self::EXPORT_LIMIT);
+
+        $filename = 'nhom-nguyen-lieu-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($query) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+
+            fputcsv($out, array_map('csv_cell', IngredientGroupCsvImporter::TEMPLATE_HEADERS), ';', '"', '');
+
+            foreach ($query->cursor() as $group) {
+                fputcsv($out, [
+                    csv_cell($group->code),
+                    csv_cell($group->name),
+                    csv_cell($group->description),
+                    (int) $group->sort_order,
+                    csv_cell($group->is_active ? 'Đang hoạt động' : 'Tạm ẩn'),
+                ], ';', '"', '');
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * Resolve filters from the query string.
+     *
+     * @return array{q: string, state: string, sort: string}
+     */
+    private function filters(Request $request): array
+    {
+        return [
             'q' => trim((string) $request->query('q', '')),
             'state' => (string) $request->query('state', ''),
             'sort' => (string) $request->query('sort', 'priority'),
         ];
+    }
 
+    /** @param  array{q: string, state: string, sort: string}  $filters */
+    private function buildQuery(array $filters): Builder
+    {
         $query = IngredientGroup::query()
             ->withCount('ingredients')
             ->when($filters['q'] !== '', function ($query) use ($filters) {
@@ -39,23 +102,12 @@ class IngredientGroupController extends Controller
             ->when($filters['state'] === 'active', fn ($query) => $query->where('is_active', true))
             ->when($filters['state'] === 'inactive', fn ($query) => $query->where('is_active', false));
 
-        $query = match ($filters['sort']) {
+        return match ($filters['sort']) {
             'name' => $query->orderBy('name'),
             'items' => $query->orderByDesc('ingredients_count')->orderBy('name'),
             'newest' => $query->orderByDesc('created_at')->orderByDesc('id'),
             default => $query->orderBy('sort_order')->orderBy('name'),
         };
-
-        return view('ingredient::groups.index', [
-            'groups' => $query->get(),
-            'filters' => $filters,
-            'stats' => [
-                'total' => IngredientGroup::query()->count(),
-                'active' => IngredientGroup::query()->where('is_active', true)->count(),
-                'empty' => IngredientGroup::query()->doesntHave('ingredients')->count(),
-                'ingredients' => Ingredient::query()->count(),
-            ],
-        ]);
     }
 
     public function create(): View

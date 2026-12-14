@@ -116,7 +116,7 @@
             <div class="st-lines">
                 <template x-for="(line, index) in lines" :key="line.uid">
                     <div class="st-line">
-                        <div class="st-line__grid" style="grid-template-columns: 140px minmax(180px, 1.6fr) 120px minmax(110px, .8fr) minmax(140px, .9fr) 34px;">
+                        <div class="st-line__grid">
                             <div class="st-line__field">
                                 <label>Loại</label>
                                 <select class="form-select"
@@ -128,51 +128,7 @@
                                 </select>
                             </div>
 
-                            <div class="st-line__field">
-                                <label x-text="line.item_type === 'product' ? 'Sản phẩm' : 'Nguyên liệu'"></label>
-
-                                <template x-if="line.item_type === 'ingredient'">
-                                    <select class="form-select"
-                                            :name="'lines[' + index + '][ingredient_id]'"
-                                            x-model.number="line.ingredient_id"
-                                            x-on:change="onIngredientChange(line)">
-                                        <option value="">— Chọn nguyên liệu —</option>
-                                        <template x-for="item in ingredients" :key="item.id">
-                                            <option :value="item.id" x-text="item.name + ' (' + item.code + ')'"></option>
-                                        </template>
-                                    </select>
-                                </template>
-
-                                <template x-if="line.item_type === 'product'">
-                                    <select class="form-select"
-                                            :name="'lines[' + index + '][product_id]'"
-                                            x-model.number="line.product_id">
-                                        <option value="">— Chọn sản phẩm —</option>
-                                        <template x-for="item in products" :key="item.id">
-                                            <option :value="item.id" x-text="item.name + ' (' + item.code + ')'"></option>
-                                        </template>
-                                    </select>
-                                </template>
-                            </div>
-
-                            <div class="st-line__field">
-                                <label>Đơn vị</label>
-
-                                <template x-if="line.item_type === 'ingredient'">
-                                    <select class="form-select"
-                                            :name="'lines[' + index + '][unit_id]'"
-                                            x-model.number="line.unit_id">
-                                        <option value="">— Đơn vị —</option>
-                                        <template x-for="unit in unitsFor(line)" :key="unit.id">
-                                            <option :value="unit.id" x-text="unit.symbol"></option>
-                                        </template>
-                                    </select>
-                                </template>
-
-                                <template x-if="line.item_type === 'product'">
-                                    <input type="text" class="form-control" value="phần" readonly>
-                                </template>
-                            </div>
+                            @include('stock::partials.line-item-fields')
 
                             <div class="st-line__field">
                                 <label>Số lượng</label>
@@ -228,110 +184,6 @@
     </form>
 </div>
 @endsection
-
 @push('scripts')
-<script>
-    window.stockLineForm = function (config) {
-        var uid = 0;
-
-        function blank(type) {
-            uid += 1;
-            return {
-                uid: 'l' + uid,
-                item_type: type || 'ingredient',
-                ingredient_id: '',
-                product_id: '',
-                unit_id: '',
-                quantity: 1,
-                unit_cost: 0,
-                note: ''
-            };
-        }
-
-        var initial = (config.initial && config.initial.length ? config.initial : [{}]).map(function (row) {
-            var line = blank(row.item_type || 'ingredient');
-            line.ingredient_id = row.ingredient_id ? Number(row.ingredient_id) : '';
-            line.product_id = row.product_id ? Number(row.product_id) : '';
-            line.unit_id = row.unit_id ? Number(row.unit_id) : '';
-            line.quantity = row.quantity !== undefined && row.quantity !== '' ? Number(row.quantity) : 1;
-            line.note = row.note || '';
-            return line;
-        });
-
-        return {
-            lines: initial,
-            ingredients: config.ingredients || [],
-            products: config.products || [],
-
-            addLine: function (type) {
-                this.lines.push(blank(type));
-            },
-
-            removeLine: function (index) {
-                if (this.lines.length === 1) {
-                    return;
-                }
-                this.lines.splice(index, 1);
-            },
-
-            onTypeChange: function (line) {
-                line.ingredient_id = '';
-                line.product_id = '';
-                line.unit_id = '';
-            },
-
-            ingredientFor: function (line) {
-                var id = Number(line.ingredient_id);
-                return this.ingredients.find(function (item) { return item.id === id; }) || null;
-            },
-
-            productFor: function (line) {
-                var id = Number(line.product_id);
-                return this.products.find(function (item) { return item.id === id; }) || null;
-            },
-
-            unitsFor: function (line) {
-                var ingredient = this.ingredientFor(line);
-                return ingredient ? ingredient.units : [];
-            },
-
-            onIngredientChange: function (line) {
-                var ingredient = this.ingredientFor(line);
-                if (!ingredient) {
-                    line.unit_id = '';
-                    return;
-                }
-                var base = ingredient.units.find(function (unit) { return unit.is_base; });
-                line.unit_id = base ? base.id : (ingredient.units[0] ? ingredient.units[0].id : '');
-            },
-
-            unitFactor: function (line) {
-                var unitId = Number(line.unit_id);
-                var units = this.unitsFor(line);
-                var unit = units.find(function (item) { return item.id === unitId; });
-                return unit ? Number(unit.factor || 1) : 1;
-            },
-
-            baseLabel: function (line) {
-                var ingredient = this.ingredientFor(line);
-                if (!ingredient) return '';
-                var total = (Number(line.quantity) || 0) * this.unitFactor(line);
-                return this.number(total) + ' ' + ingredient.base_unit;
-            },
-
-            currentStock: function (line) {
-                if (line.item_type === 'product') {
-                    var product = this.productFor(line);
-                    return product ? this.number(product.stock) + ' phần' : '';
-                }
-                var ingredient = this.ingredientFor(line);
-                return ingredient ? this.number(ingredient.stock) + ' ' + ingredient.base_unit : '';
-            },
-
-            number: function (value) {
-                return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 4 }).format(Number(value) || 0);
-            }
-        };
-    };
-</script>
+<script src="{{ asset('assets/js/stock-lines.js') }}?v={{ filemtime(public_path('assets/js/stock-lines.js')) }}"></script>
 @endpush

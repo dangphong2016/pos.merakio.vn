@@ -30,8 +30,13 @@
             <a class="btn btn-soft" href="{{ route('admin.ingredients.index') }}">
                 <i class="bi bi-box-seam me-1"></i> Nguyên liệu
             </a>
-            <a class="btn btn-soft" href="{{ route('admin.ingredients.groups.import') }}">
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
+            <a class="btn btn-brand" href="{{ route('admin.ingredients.groups.import') }}">
                 <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
+            <a class="btn btn-brand" href="{{ route('admin.ingredients.groups.export', array_filter(request()->query(), fn ($value) => $value !== '' && $value !== null)) }}">
+                <i class="bi bi-download me-1"></i> Xuất CSV
             </a>
             <a class="btn btn-brand" href="{{ route('admin.ingredients.groups.create') }}">
                 <i class="bi bi-plus-lg me-1"></i> Thêm nhóm

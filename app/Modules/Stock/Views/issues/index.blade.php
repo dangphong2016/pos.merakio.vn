@@ -40,8 +40,11 @@
             <a class="btn btn-soft" href="{{ route('admin.stock.inventory') }}">
                 <i class="bi bi-boxes me-1"></i> Tồn kho
             </a>
-            <a class="btn btn-soft" href="{{ route('admin.stock.issues.import') }}">
+            <a class="btn btn-brand" href="{{ route('admin.stock.issues.import') }}">
                 <i class="bi bi-filetype-csv me-1"></i> Nhập CSV
+            </a>
+            <a class="btn btn-brand" href="{{ route('admin.stock.issues.export', array_filter(request()->query(), fn ($value) => $value !== '' && $value !== null)) }}">
+                <i class="bi bi-download me-1"></i> Xuất CSV
             </a>
             <a class="btn btn-brand" href="{{ route('admin.stock.issues.create') }}">
                 <i class="bi bi-plus-lg me-1"></i> Lập phiếu xuất
