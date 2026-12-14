@@ -22,6 +22,16 @@ biến thể — ví dụ cách ủ trà, thứ tự cho nguyên liệu, mẹo p
 lượng trong `product_variant_recipes`. Form tạo/sửa sản phẩm hiển thị ô "Ghi chú
 công thức" trong phần công thức pha chế của mỗi biến thể khi `type=recipe`.
 
+## Giao diện biến thể (2026-12-14)
+
+Form sản phẩm hiển thị mỗi biến thể thành một thẻ có **màu nhận diện riêng** (6 màu lặp lại theo
+`variant.color`, gán ổn định khi tạo): badge chữ cái đầu, viền trái, chip giá/giá vốn và dòng công thức
+cùng màu. Khi có **>2 biến thể**, các thẻ tự thu gọn (chỉ mở biến thể đầu) và có thanh chip dính dưới
+topbar để nhảy nhanh tới từng biến thể; nút “Mở rộng/Thu gọn tất cả” nằm trên header mục.
+Khi validate lỗi ở `variants.*`, tất cả thẻ tự mở để thấy ô sai. Logic ở `window.productForm`
+(`variantClasses()`, `navChipClasses()`, `toggleVariant()`, `focusVariant()`), CSS `pd-accent-*`,
+`pd-variant-nav*` trong `public/assets/css/product.css`.
+
 ## Cấu hình upload ảnh
 
 `config/uploads.php` đọc từ `.env`:

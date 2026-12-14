@@ -50,6 +50,10 @@
         ];
     }
 
+    // Có lỗi validate ở biến thể thì mở rộng tất cả để người dùng thấy ngay ô sai.
+    $hasVariantErrors = collect($errors->getBag('default')->keys())
+        ->contains(fn ($key) => str_starts_with($key, 'variants.'));
+
     $initial = [
         'code' => old('code', $product->code),
         'name' => old('name', $product->name),
@@ -61,6 +65,7 @@
         'remove_image' => (bool) (int) old('remove_image', 0),
         'image_url' => $product->image_url,
         'variants' => $initialVariants,
+        'variant_error' => $hasVariantErrors,
         'modifier_ids' => array_map('intval', (array) old('modifier_groups', $selectedModifierIds)),
     ];
 
@@ -260,26 +265,74 @@
                                 </p>
                             </div>
                         </div>
-                        <button type="button" class="btn btn-soft btn-sm" x-on:click="addVariant()">
-                            <i class="bi bi-plus-lg me-1"></i> Thêm biến thể
-                        </button>
+                        <div class="pd-variant-head-actions">
+                            <button type="button" class="btn btn-ghost btn-sm" x-show="variants.length > 1"
+                                    x-on:click="toggleAllVariants()">
+                                <i class="bi" :class="allOpen() ? 'bi-arrows-collapse' : 'bi-arrows-expand'"></i>
+                                <span x-text="allOpen() ? 'Thu gọn tất cả' : 'Mở rộng tất cả'"></span>
+                            </button>
+                            <button type="button" class="btn btn-soft btn-sm" x-on:click="addVariant()"
+                                    :disabled="variants.length >= 30">
+                                <i class="bi bi-plus-lg me-1"></i> Thêm biến thể
+                            </button>
+                        </div>
                     </header>
 
                     @error('variants')<div class="pd-error">{{ $message }}</div>@enderror
 
+                    <div class="pd-variant-nav" x-show="variants.length > 1" x-cloak>
+                        <div class="pd-variant-nav__scroll">
+                            <template x-for="(variant, index) in variants" :key="'nav-' + variant.uid">
+                                <button type="button" class="pd-variant-nav__chip"
+                                        :class="navChipClasses(variant)"
+                                        x-on:click="focusVariant(index)"
+                                        :title="'Đi tới biến thể ' + (index + 1) + ': ' + (variant.name || 'chưa đặt tên')">
+                                    <span class="pd-variant-nav__dot"></span>
+                                    <span class="pd-variant-nav__name"
+                                          x-text="(index + 1) + '. ' + (variant.name || 'Chưa đặt tên')"></span>
+                                    <span class="pd-variant-nav__price"
+                                          x-text="variant.price > 0 ? money(variant.price) : '—'"></span>
+                                </button>
+                            </template>
+                        </div>
+                        <span class="pd-variant-nav__count" x-text="variants.length + ' biến thể'"></span>
+                    </div>
+
                     <div class="pd-variant-list">
                         <template x-for="(variant, index) in variants" :key="variant.uid">
-                            <article class="pd-variant">
+                            <article class="pd-variant"
+                                     :id="'pdVariant-' + variant.uid"
+                                     :class="variantClasses(variant)"
+                                     x-on:focusin="activeUid = variant.uid">
                                 <header class="pd-variant__head">
-                                    <div class="pd-variant__title">
-                                        <span class="pd-variant__no" x-text="'Biến thể ' + (index + 1)"></span>
-                                        <span class="pd-variant__name" x-text="variant.name || 'Chưa đặt tên'"></span>
+                                    <button type="button" class="pd-variant__toggle"
+                                            x-on:click="toggleVariant(index)"
+                                            :aria-expanded="variant.open ? 'true' : 'false'"
+                                            :title="variant.open ? 'Thu gọn biến thể' : 'Mở rộng biến thể'">
+                                        <span class="pd-variant__badge"
+                                              x-text="variantBadge(variant, index)"></span>
+                                        <span class="pd-variant__title">
+                                            <span class="pd-variant__no" x-text="'Biến thể ' + (index + 1)"></span>
+                                            <span class="pd-variant__name"
+                                                  x-text="variant.name || 'Chưa đặt tên'"></span>
+                                        </span>
                                         <span class="pd-state" :class="variant.is_active ? 'is-on' : 'is-off'"
                                               x-text="variant.is_active ? 'Đang bán' : 'Tạm ẩn'"></span>
-                                    </div>
+                                        <span class="pd-variant__caret">
+                                            <i class="bi" :class="variant.open ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+                                        </span>
+                                    </button>
                                     <div class="pd-variant__tools">
                                         <span class="pd-variant__price"
                                               x-text="variant.price > 0 ? money(variant.price) : 'Chưa có giá'"></span>
+                                        <span class="pd-variant__cost"
+                                              x-show="type === 'recipe' && variant.recipes.length > 0"
+                                              :title="'Giá vốn tạm tính · ' + variant.recipes.length + ' nguyên liệu trong công thức'">
+                                            <i class="bi bi-cash-stack"></i>
+                                            <span x-text="money(recipeCost(variant))"></span>
+                                            <span class="pd-variant__cost-sep">·</span>
+                                            <span x-text="variant.recipes.length + ' NL'"></span>
+                                        </span>
                                         <button type="button" class="pd-icon-btn" x-on:click="duplicateVariant(index)"
                                                 :disabled="variants.length >= 30" title="Nhân bản biến thể">
                                             <i class="bi bi-copy"></i>
@@ -295,11 +348,13 @@
                                 <input type="hidden" :name="'variants[' + index + '][remove_image]'"
                                        :value="variant.removeImage ? 1 : 0">
 
+                                <div class="pd-variant__body" x-show="variant.open">
                                 <div class="pd-variant__grid">
                                     <div class="pd-field">
                                         <label class="pd-label">Tên biến thể <span class="pd-req">*</span></label>
                                         <input type="text" class="form-control" maxlength="100"
                                                :name="'variants[' + index + '][name]'"
+                                               :data-variant-name="variant.uid"
                                                x-model="variant.name" placeholder="VD: Size M">
                                     </div>
 
@@ -527,6 +582,7 @@
                                         ? 'Sản phẩm bán trực tiếp — không cần công thức, tồn kho quản lý theo số lượng nhập/bán.'
                                         : 'Sản phẩm không quản lý kho — không cần công thức pha chế.'"></span>
                                 </div>
+                                </div>{{-- /.pd-variant__body --}}
                             </article>
                         </template>
                     </div>
@@ -706,6 +762,8 @@
 <script>
     window.productForm = function (initial, ingredients, modifierGroups, isEdit) {
         var uid = 0;
+        // Màu nhận diện ổn định cho từng biến thể (không đổi khi xóa/thêm biến thể khác).
+        var colorSeq = 0;
         var RESULT_LIMIT = 60;
 
         // Chuẩn hoá tiếng Việt: bỏ dấu, đ→d, gộp khoảng trắng để gõ không dấu vẫn tìm được.
@@ -754,6 +812,8 @@
         var makeVariant = function (variant) {
             return {
                 uid: 'var-' + (++uid),
+                color: colorSeq++,
+                open: true,
                 id: variant.id ? Number(variant.id) : null,
                 name: variant.name || '',
                 price: Number(variant.price) || 0,
@@ -772,8 +832,17 @@
             variants = [makeVariant({})];
         }
 
+        // Nhiều biến thể: thu gọn bớt để không rối, chỉ giữ biến thể đầu mở sẵn.
+        // Có lỗi validate ở biến thể thì mở hết để thấy ngay ô cần sửa.
+        if (!initial.variant_error && variants.length > 2) {
+            variants.forEach(function (variant, index) {
+                variant.open = index === 0;
+            });
+        }
+
         return {
             isEdit: !!isEdit,
+            activeUid: variants.length ? variants[0].uid : null,
             code: initial.code || '',
             name: initial.name || '',
             product_category_id: Number(initial.product_category_id) || 0,
@@ -856,8 +925,98 @@
 
             /* ------------------------------------------------- Biến thể */
 
+            // Chữ trên badge màu: lấy chữ cái đầu (tối đa 2 từ) để nhìn là phân biệt được.
+            variantBadge(variant, index) {
+                var name = String(variant.name || '').trim();
+                if (! name) return String(index + 1);
+
+                var parts = name.split(/\s+/).filter(Boolean);
+                if (parts.length === 1) {
+                    return parts[0].slice(0, 2).toUpperCase();
+                }
+
+                return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+            },
+
+            // Alpine không trộn object trong mảng :class ổn định, nên trả về chuỗi class dựng sẵn.
+            variantClasses(variant) {
+                return [
+                    'pd-accent-' + (variant.color % 6),
+                    variant.open ? '' : 'is-collapsed',
+                    variant.is_active ? '' : 'is-off',
+                ].filter(Boolean).join(' ');
+            },
+
+            navChipClasses(variant) {
+                return [
+                    'pd-accent-' + (variant.color % 6),
+                    variant.is_active ? '' : 'is-off',
+                    this.activeUid === variant.uid ? 'is-active' : '',
+                ].filter(Boolean).join(' ');
+            },
+
+            allOpen() {
+                return this.variants.every(function (variant) { return variant.open; });
+            },
+
+            toggleVariant(index) {
+                var variant = this.variants[index];
+                if (! variant) return;
+
+                variant.open = ! variant.open;
+                this.activeUid = variant.uid;
+            },
+
+            toggleAllVariants() {
+                var open = ! this.allOpen();
+
+                this.variants.forEach(function (variant) {
+                    variant.open = open;
+                });
+            },
+
+            focusVariant(index) {
+                var variant = this.variants[index];
+                if (! variant) return;
+
+                variant.open = true;
+                this.activeUid = variant.uid;
+                this.scrollToVariant(variant);
+            },
+
+            scrollToVariant(variant) {
+                if (! variant) return;
+
+                this.$nextTick(function () {
+                    var element = document.getElementById('pdVariant-' + variant.uid);
+                    if (element && element.scrollIntoView) {
+                        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                });
+            },
+
+            focusVariantName(variant) {
+                if (! variant) return;
+
+                this.$nextTick(function () {
+                    var input = document.querySelector('[data-variant-name="' + variant.uid + '"]');
+                    if (input) {
+                        input.focus();
+                        if (input.select) input.select();
+                    }
+                });
+            },
+
             addVariant() {
-                this.variants.push(makeVariant({}));
+                if (this.variants.length >= 30) return;
+
+                var variant = makeVariant({});
+                variant.open = true;
+
+                this.variants.push(variant);
+                this.activeUid = variant.uid;
+                this.scrollToVariant(variant);
+                this.focusVariantName(variant);
             },
 
             duplicateVariant(index) {
@@ -878,12 +1037,23 @@
                     }),
                 });
 
+                copy.open = true;
                 this.variants.splice(index + 1, 0, copy);
+                this.activeUid = copy.uid;
+                this.scrollToVariant(copy);
+                this.focusVariantName(copy);
             },
 
             removeVariant(index) {
                 if (this.variants.length <= 1) return;
+
+                var removed = this.variants[index];
                 this.variants.splice(index, 1);
+
+                if (removed && this.activeUid === removed.uid) {
+                    var next = this.variants[Math.min(index, this.variants.length - 1)];
+                    this.activeUid = next ? next.uid : null;
+                }
             },
 
             /* ------------------------------------------------- Giá bán */

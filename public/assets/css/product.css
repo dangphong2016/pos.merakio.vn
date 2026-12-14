@@ -893,11 +893,44 @@
     gap: 12px;
 }
 
+/* Mỗi biến thể một màu nhận diện: badge, viền trái, chip điều hướng và dòng công thức
+   dùng chung biến --pd-accent để nhìn phát biết ngay đang ở biến thể nào. */
+.pd-accent-0 { --pd-accent: #b45309; --pd-accent-tint: rgba(180, 83, 9, .08); }
+.pd-accent-1 { --pd-accent: #0f766e; --pd-accent-tint: rgba(15, 118, 110, .08); }
+.pd-accent-2 { --pd-accent: #4338ca; --pd-accent-tint: rgba(67, 56, 202, .08); }
+.pd-accent-3 { --pd-accent: #be123c; --pd-accent-tint: rgba(190, 18, 60, .08); }
+.pd-accent-4 { --pd-accent: #047857; --pd-accent-tint: rgba(4, 120, 87, .08); }
+.pd-accent-5 { --pd-accent: #7e22ce; --pd-accent-tint: rgba(126, 34, 206, .08); }
+
 .pd-variant {
+    position: relative;
     border: 1px solid var(--pos-line);
+    border-left: 4px solid var(--pd-accent, #b45309);
     border-radius: 14px;
     background: var(--pos-surface-2);
     padding: 14px;
+    scroll-margin-top: calc(var(--pos-topbar) + 82px);
+    transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+
+.pd-variant:hover {
+    box-shadow: var(--pos-shadow-sm);
+}
+
+.pd-variant.is-collapsed {
+    background: var(--pd-accent-tint, rgba(180, 83, 9, .06));
+}
+
+.pd-variant.is-collapsed:hover {
+    border-color: var(--pd-accent, #b45309);
+}
+
+.pd-variant.is-off {
+    border-left-style: dashed;
+}
+
+.pd-variant.is-off .pd-variant__badge {
+    opacity: .55;
 }
 
 .pd-variant__head {
@@ -909,47 +942,237 @@
     margin-bottom: 10px;
 }
 
-.pd-variant__title {
+.pd-variant.is-collapsed .pd-variant__head {
+    margin-bottom: 0;
+}
+
+.pd-variant__toggle {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
+    gap: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 10px;
+}
+
+.pd-variant__toggle:focus-visible {
+    outline: 2px solid var(--pd-accent, #b45309);
+    outline-offset: 4px;
+}
+
+.pd-variant__badge {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    background: var(--pd-accent, #b45309);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: .03em;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .18), inset 0 0 0 1px rgba(255, 255, 255, .18);
+}
+
+.pd-variant__title {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
 }
 
 .pd-variant__no {
-    font-size: 12px;
+    font-size: 10.5px;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: .04em;
-    color: var(--pos-muted);
+    letter-spacing: .06em;
+    color: var(--pd-accent, #b45309);
 }
 
 .pd-variant__name {
-    max-width: 220px;
+    max-width: 320px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 13px;
+    font-size: 14.5px;
     font-weight: 800;
     color: var(--pos-ink);
+}
+
+.pd-variant__caret {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin-left: auto;
+    flex: 0 0 auto;
+    border-radius: 7px;
+    background: var(--pos-surface);
+    border: 1px solid var(--pos-line);
+    color: var(--pos-muted);
+    font-size: 11px;
 }
 
 .pd-variant__tools {
     display: flex;
     align-items: center;
     gap: 4px;
+    flex: 0 0 auto;
 }
 
 .pd-variant__price {
     margin-right: 4px;
     padding: 3px 9px;
     border-radius: 999px;
-    background: var(--pos-brand-soft);
-    color: var(--pos-brand);
+    background: var(--pd-accent-tint, var(--pos-brand-soft));
+    color: var(--pd-accent, var(--pos-brand));
     font-size: 12.5px;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+}
+
+.pd-variant__cost {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 4px;
+    padding: 3px 9px;
+    border: 1px dashed var(--pos-line);
+    border-radius: 999px;
+    background: var(--pos-surface);
+    color: var(--pos-muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.pd-variant__cost i {
+    color: var(--pd-accent, var(--pos-muted));
+}
+
+.pd-variant__cost-sep {
+    opacity: .5;
+}
+
+/* Thanh điều hướng nhanh giữa các biến thể (dính dưới topbar khi cuộn). */
+.pd-variant-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.pd-variant-nav {
+    position: sticky;
+    top: calc(var(--pos-topbar) + 8px);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 8px 10px;
+    border: 1px solid var(--pos-line);
+    border-radius: 12px;
+    background: var(--pos-surface);
+    box-shadow: var(--pos-shadow-sm);
+}
+
+.pd-variant-nav__scroll {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.pd-variant-nav__scroll::-webkit-scrollbar {
+    height: 4px;
+}
+
+.pd-variant-nav__scroll::-webkit-scrollbar-thumb {
+    background: var(--pos-line);
+    border-radius: 4px;
+}
+
+.pd-variant-nav__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    padding: 5px 10px;
+    border: 1px solid var(--pos-line);
+    border-radius: 999px;
+    background: var(--pos-surface-2);
+    color: var(--pos-ink);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color .12s ease, background-color .12s ease;
+}
+
+.pd-variant-nav__chip:hover {
+    border-color: var(--pd-accent, var(--pos-brand));
+}
+
+.pd-variant-nav__chip.is-active {
+    border-color: var(--pd-accent, var(--pos-brand));
+    background: var(--pd-accent-tint, var(--pos-brand-soft));
+    box-shadow: inset 0 0 0 1px var(--pd-accent, var(--pos-brand));
+}
+
+.pd-variant-nav__dot {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--pd-accent, var(--pos-brand));
+}
+
+.pd-variant-nav__chip.is-off .pd-variant-nav__dot {
+    background: transparent;
+    box-shadow: inset 0 0 0 2px var(--pd-accent, var(--pos-muted));
+    opacity: .7;
+}
+
+.pd-variant-nav__chip.is-off .pd-variant-nav__name {
+    color: var(--pos-muted);
+}
+
+.pd-variant-nav__price {
+    color: var(--pos-muted);
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.pd-variant-nav__count {
+    flex: 0 0 auto;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--pos-muted);
+    white-space: nowrap;
+}
+
+.pd-variant .pd-recipe {
+    border-left: 2px solid var(--pd-accent, var(--pos-line));
+}
+
+.pd-variant.is-off .pd-recipe {
+    border-left-color: var(--pos-line);
 }
 
 .pd-variant__grid {
@@ -1723,6 +1946,19 @@
 }
 
 @media (max-width: 780px) {
+    .pd-variant__toggle {
+        flex-basis: 100%;
+    }
+
+    .pd-variant__tools {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .pd-variant-nav__count {
+        display: none;
+    }
+
     .pd-field-grid,
     .pd-variant__grid {
         grid-template-columns: minmax(0, 1fr);
@@ -1767,6 +2003,33 @@
     }
 }
 
+@media (max-width: 560px) {
+    .pd-variant__cost {
+        display: none !important;
+    }
+
+    .pd-variant-nav {
+        top: calc(var(--pos-topbar) + 6px);
+        padding: 7px 8px;
+    }
+
+    .pd-variant__badge {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        font-size: 11.5px;
+    }
+
+    .pd-variant__name {
+        max-width: 58vw;
+    }
+
+    .pd-variant__price {
+        font-size: 12px;
+        padding: 2px 8px;
+    }
+}
+
 /* --------------------------------------------------------------- Dark mode */
 
 html[data-pos-ui="dark"] .pd-section .form-control,
@@ -1792,6 +2055,31 @@ html[data-pos-ui="dark"] .pd-code {
     background: rgba(255, 255, 255, .04);
 }
 
+/* Dark mode: màu nhận diện sáng hơn cho đủ tương phản trên nền tối. */
+html[data-pos-ui="dark"] .pd-accent-0 { --pd-accent: #d97706; --pd-accent-tint: rgba(217, 119, 6, .18); }
+html[data-pos-ui="dark"] .pd-accent-1 { --pd-accent: #14b8a6; --pd-accent-tint: rgba(20, 184, 166, .16); }
+html[data-pos-ui="dark"] .pd-accent-2 { --pd-accent: #818cf8; --pd-accent-tint: rgba(129, 140, 248, .18); }
+html[data-pos-ui="dark"] .pd-accent-3 { --pd-accent: #fb7185; --pd-accent-tint: rgba(251, 113, 133, .18); }
+html[data-pos-ui="dark"] .pd-accent-4 { --pd-accent: #34d399; --pd-accent-tint: rgba(52, 211, 153, .16); }
+html[data-pos-ui="dark"] .pd-accent-5 { --pd-accent: #c084fc; --pd-accent-tint: rgba(192, 132, 252, .18); }
+
+html[data-pos-ui="dark"] .pd-variant__badge {
+    box-shadow: none;
+    color: #14110c;
+}
+
+html[data-pos-ui="dark"] .pd-variant.is-collapsed {
+    background: var(--pd-accent-tint);
+}
+
+html[data-pos-ui="dark"] .pd-variant-nav {
+    background: #201d19;
+}
+
+html[data-pos-ui="dark"] .pd-variant-nav__chip {
+    background: rgba(255, 255, 255, .05);
+}
+
 html[data-pos-ui="dark"] .pd-type-card.is-active,
 html[data-pos-ui="dark"] .pd-mod.is-checked,
 html[data-pos-ui="dark"] .pd-chip--type.pd-type--recipe {
@@ -1813,8 +2101,8 @@ html[data-pos-ui="dark"] .pd-mod__check {
 }
 
 html[data-pos-ui="dark"] .pd-variant__price {
-    background: rgba(245, 158, 11, .18);
-    color: #fbbf24;
+    background: var(--pd-accent-tint, rgba(245, 158, 11, .18));
+    color: var(--pd-accent, #fbbf24);
 }
 
 html[data-pos-ui="dark"] .pd-ingredient__option.is-active {
