@@ -152,6 +152,14 @@
                         ],
                     ],
                 ],
+                [
+                    'label' => 'Công thức pha chế',
+                    'icon' => 'bi-journal-richtext',
+                    'route' => 'recipe.index',
+                    'desc' => 'Chỉ xem: biến thể, nguyên liệu, định lượng',
+                    'match' => 'recipe.*',
+                    'can' => 'staff',
+                ],
             ],
         ],
         [

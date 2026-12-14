@@ -1,7 +1,9 @@
 # Module Product — Quản lý sản phẩm / thực đơn POS
 
 Quản trị menu cho app POS: sản phẩm, biến thể, công thức pha chế và danh mục món.
-Chỉ tài khoản `role=admin` được truy cập (`auth` + `admin.only`).
+Trang quản trị (`/admin/products*`) chỉ dành cho `role=admin` (`auth` + `admin.only`).
+Trang **xem công thức pha chế** `/recipes` chỉ đọc, mọi tài khoản đã đăng nhập đều tra cứu được
+(riêng tài khoản `kitchen` vẫn bị `RestrictKitchenDevice` giữ ở màn hình bếp theo chính sách fail-closed).
 
 ## Bảng dữ liệu
 
@@ -65,6 +67,21 @@ ghép từ `UPLOAD_BASE_URL`. Ảnh cũ dạng URL tuyệt đối được giữ
   ≥ 1 biến thể, mỗi biến thể recipe phải có ≥ 1 nguyên liệu, đơn vị phải thuộc
   nguyên liệu đã chọn, tên biến thể không trùng (không phân biệt hoa thường).
 - Chuyển `type` khỏi `recipe` sẽ xóa công thức của mọi biến thể.
+
+## Xem công thức pha chế (chỉ đọc)
+
+`RecipeController@index` → `GET /recipes` (route `recipe.index`, middleware `auth`).
+Mục menu topbar **Thực đơn → Công thức pha chế**. Luồng hiển thị: sản phẩm
+(`products.type=recipe`) → biến thể & công thức → bảng nguyên liệu + định lượng
++ ghi chú công thức của từng biến thể (`product_variants.recipe_note`).
+
+- Chỉ đọc: không có route tạo/sửa/xoá; không hiện nút quản trị.
+- Bộ lọc `q` (tên/mã sản phẩm) và `category`; `?product=<id>` tự mở sản phẩm đó.
+- Nút **In công thức** mở toàn bộ thẻ trước khi gọi `window.print()`; CSS in ẩn
+  topbar/bộ lọc/thống kê.
+- Định lượng hiện theo đơn vị đã khai báo (`quantity_label`), kèm cột **Quy đổi**
+  sang đơn vị cơ sở khi đơn vị khác đơn vị gốc của nguyên liệu.
+- View `Views/recipe/index.blade.php`, CSS `public/assets/css/recipe.css` (prefix `rc-`).
 
 ## Routes
 

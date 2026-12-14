@@ -2,7 +2,17 @@
 
 use App\Modules\Product\Controllers\ProductCategoryController;
 use App\Modules\Product\Controllers\ProductController;
+use App\Modules\Product\Controllers\RecipeController;
 use Illuminate\Support\Facades\Route;
+
+/*
+ * Xem công thức pha chế (chỉ đọc) — mọi tài khoản đã đăng nhập đều tra cứu được
+ * (tài khoản bếp vẫn bị RestrictKitchenDevice giữ ở màn hình bếp). Trang này
+ * không có route tạo/sửa/xoá.
+ */
+Route::middleware(['auth'])->group(function () {
+    Route::get('recipes', [RecipeController::class, 'index'])->name('recipe.index');
+});
 
 /*
  * Quản lý sản phẩm / thực đơn POS: sản phẩm, biến thể, công thức pha chế
