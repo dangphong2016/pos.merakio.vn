@@ -57,6 +57,41 @@ setting_image_url('store_logo');          // URL logo đã tải lên (hoặc nu
 Kiểu hỗ trợ: `text`, `textarea`, `email`, `tel`, `url`, `number`, `money`, `percent`, `time`,
 `select`, `toggle`, `image`.
 
+Tuỳ chọn thêm cho trường `text`:
+
+| Khoá | Tác dụng |
+| --- | --- |
+| `rules` | Mảng rule Laravel bổ sung (vd `['digits:6']`, `['regex:/^[A-Za-z0-9]+$/]`). |
+| `digits_only` | Khi lưu chỉ giữ lại chữ số (`970 436` → `970436`). |
+| `no_spaces` | Khi lưu bỏ hết khoảng trắng (`0011 0019 32418` → `0011001932418`). |
+| `uppercase_ascii` | Khi lưu bỏ dấu tiếng Việt và in hoa (`nguyễn văn a` → `NGUYEN VAN A`). |
+
+## VietQR chuyển khoản (hoá đơn & popup thanh toán)
+
+Nhóm **Bán hàng → mục Thanh toán** có 4 trường để dùng mã VietQR (chuẩn NAPAS 247 / EMVCo):
+in trên hoá đơn đã thanh toán và hiện động trong hộp thoại Thanh toán → Chuyển khoản,
+để khách quét và chuyển đúng số tiền của đơn.
+
+| Trường | Khoá | Ghi chú |
+| --- | --- | --- |
+| Bật mã VietQR chuyển khoản | `vietqr_enabled` | Bật/tắt, mặc định bật. |
+| Mã BIN ngân hàng thụ hưởng | `vietqr_bank_bin` | Đúng 6 chữ số, vd Vietcombank `970436`. |
+| Số tài khoản thụ hưởng | `vietqr_account_no` | Chữ và số, không dấu cách, tối đa 19 ký tự. |
+| Tên chủ tài khoản thụ hưởng | `vietqr_account_name` | Tự bỏ dấu + in hoa khi lưu, vd `NGUYEN VAN A`. |
+
+- Sinh mã: `app/Modules/Order/Support/VietQr.php` (TLV EMVCo + CRC16-CCITT). Số tiền lấy đúng
+  `orders.total`; nội dung chuyển khoản (trường 62.08) là mã đơn bỏ dấu gạch —
+  `POS-261226-0002` → `POS2612260002`.
+- In ở `app/Modules/Order/Views/pos/receipt.blade.php` (dùng chung cho bill trong POS và bill
+  công khai `/bill/{order}`); QR vẽ bằng `public/assets/js/qrcode.js` dưới dạng SVG nên in sắc nét.
+- Popup thanh toán (`order::pos.order`): khi đã cấu hình ngân hàng, tab **Chuyển khoản** vẽ mã
+  động bằng `public/assets/js/vietqr.js` (cùng thuật toán với PHP) + `qrcode.js`, tự vẽ lại khi
+  tổng tiền của đơn thay đổi (`x-effect="renderVietQr($el)"` trong `public/assets/js/pos.js`).
+  Chưa cấu hình thì popup chỉ hiện lời nhắc vào Cấu hình → Thanh toán để điền thông tin ngân hàng
+  (đã bỏ trường ảnh QR tĩnh `payment_transfer_qr`).
+- Hoá đơn chỉ in mã cho đơn `completed`; đơn tạm tính, đã huỷ hoặc đã hoàn tiền thì không có mã.
+- Thiếu BIN hoặc số tài khoản thì bill/popup giữ như cũ (không có khối VietQR). Không cần migration.
+
 ## Kiểm thử
 
 ```powershell

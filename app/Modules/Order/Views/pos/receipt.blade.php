@@ -205,6 +205,44 @@
             letter-spacing: .5px;
         }
 
+        /* VietQR chuyển khoản in cuối hoá đơn */
+        .r-vietqr { text-align: center; }
+
+        .r-vietqr__title {
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: .3px;
+        }
+
+        .r-vietqr__box {
+            width: 34mm;
+            max-width: 100%;
+            margin: 3px auto 2px;
+        }
+
+        .r-vietqr__box svg { display: block; width: 100%; height: auto; }
+
+        .r-vietqr__amount {
+            font-size: 15px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .r-vietqr__row {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 10.5px;
+            margin-top: 1px;
+            text-align: left;
+        }
+
+        .r-vietqr__row span { color: #333; }
+        .r-vietqr__row strong { font-weight: 600; text-align: right; }
+
+        .r-vietqr__note { font-size: 9.5px; color: #333; margin-top: 2px; }
+
         .r-toolbar {
             width: {{ $width }}mm;
             margin: 16px auto 0;
@@ -251,6 +289,10 @@
             .r-thanks { font-size: 12.5px; }
             .r-foot { font-size: 10.5px; }
             .r-refund { font-size: 12px; }
+            .r-vietqr__title { font-size: 12px; }
+            .r-vietqr__amount { font-size: 17px; }
+            .r-vietqr__row { font-size: 12px; }
+            .r-vietqr__note { font-size: 11px; }
         }
 
         @media print {
@@ -418,10 +460,57 @@
             <div class="r-sep"></div>
         @endif
 
+        @if ($vietQr ?? null)
+            <div class="r-vietqr">
+                <div class="r-vietqr__title">Quét mã VietQR để chuyển khoản</div>
+                <div class="r-vietqr__box" data-vietqr="{{ $vietQr['payload'] }}"></div>
+                <div class="r-vietqr__amount">{{ vnd($vietQr['amount']) }}</div>
+                <div class="r-vietqr__row">
+                    <span>Ngân hàng</span>
+                    <strong>{{ $vietQr['bank_name'] ? $vietQr['bank_name'].' · '.$vietQr['bin'] : 'BIN '.$vietQr['bin'] }}</strong>
+                </div>
+                <div class="r-vietqr__row"><span>Số tài khoản</span><strong>{{ $vietQr['account_no'] }}</strong></div>
+                @if ($vietQr['account_name'] !== '')
+                    <div class="r-vietqr__row"><span>Chủ tài khoản</span><strong>{{ $vietQr['account_name'] }}</strong></div>
+                @endif
+                @if ($vietQr['content'] !== '')
+                    <div class="r-vietqr__row"><span>Nội dung</span><strong>{{ $vietQr['content'] }}</strong></div>
+                @endif
+                <div class="r-vietqr__note">Mở ứng dụng ngân hàng và quét mã để chuyển đúng số tiền trên hoá đơn.</div>
+            </div>
+            <div class="r-sep"></div>
+        @endif
+
         <div class="r-thanks">{{ $receiptFooter }}</div>
         <div class="r-foot">In lúc {{ now()->format('H:i d/m/Y') }}</div>
         <div class="r-code">{{ $order->code }}</div>
     </div>
+
+    @if ($vietQr ?? null)
+        <script src="{{ asset('assets/js/qrcode.js') }}?v={{ filemtime(public_path('assets/js/qrcode.js')) }}"></script>
+        <script>
+            (function () {
+                var box = document.querySelector('.r-vietqr__box[data-vietqr]');
+                if (!box || !window.qrcode) return;
+
+                try {
+                    var qr = qrcode(0, 'M');
+                    qr.addData(box.dataset.vietqr);
+                    qr.make();
+                    // scalable: bỏ width/height cố định để CSS đặt bề rộng theo khổ giấy in.
+                    // cellSize 1 + margin 4 = vùng trắng an toàn 4 module quanh mã.
+                    box.innerHTML = qr.createSvgTag({
+                        cellSize: 1,
+                        margin: 4,
+                        scalable: true,
+                        alt: 'Mã VietQR chuyển khoản',
+                    });
+                } catch (e) {
+                    box.textContent = 'Không tạo được mã QR.';
+                }
+            })();
+        </script>
+    @endif
 
     @if ($autoPrint)
         <script>

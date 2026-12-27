@@ -5,6 +5,7 @@ namespace App\Modules\Order\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Support\ActivityLogger;
 use App\Modules\Order\Models\Order;
+use App\Modules\Order\Support\VietQr;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -37,6 +38,7 @@ class ReceiptController extends Controller
             'autoPrint' => $request->boolean('auto'),
             'prebill' => $prebill,
             'public' => false,
+            'vietQr' => $prebill ? null : VietQr::forOrder($order),
         ]);
     }
 
@@ -58,6 +60,7 @@ class ReceiptController extends Controller
             'autoPrint' => false,
             'prebill' => false,
             'public' => true,
+            'vietQr' => VietQr::forOrder($order),
         ]);
     }
 }

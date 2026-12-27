@@ -219,9 +219,24 @@ final class SettingSchema
                         'hint' => 'Danh sách mệnh giá cách nhau dấu phẩy; hiện thành nút bấm nhanh ở màn hình thanh toán.',
                     ],
                     [
-                        'key' => 'payment_transfer_qr', 'label' => 'Ảnh QR chuyển khoản', 'type' => self::TYPE_IMAGE,
-                        'col' => 'col-md-6',
-                        'hint' => 'Khuyến cáo ảnh vuông 600 × 600 px (tối thiểu 400 × 400, tối đa 1024 × 1024), nền trắng, PNG/JPG/WEBP ≤ 4MB. Ảnh hiện trong hộp thoại Thanh toán khi chọn “Chuyển khoản”.',
+                        'key' => 'vietqr_enabled', 'label' => 'Bật mã VietQR chuyển khoản',
+                        'type' => self::TYPE_TOGGLE, 'default' => '1', 'col' => 'col-12',
+                        'hint' => 'Hoá đơn đã thanh toán in kèm mã VietQR đúng số tiền; hộp thoại Thanh toán → Chuyển khoản cũng hiện mã động theo tổng tiền của đơn. Cần điền Mã BIN và Số tài khoản thụ hưởng bên dưới thì mã mới xuất hiện.',
+                    ],
+                    [
+                        'key' => 'vietqr_bank_bin', 'label' => 'Mã BIN ngân hàng thụ hưởng', 'type' => self::TYPE_TEXT,
+                        'maxlength' => 6, 'col' => 'col-md-4', 'digits_only' => true, 'rules' => ['digits:6'],
+                        'hint' => 'Mã BIN gồm 6 số. Ví dụ: Vietcombank 970436 · VietinBank 970415 · BIDV 970418 · Techcombank 970407 · MB Bank 970422 · ACB 970416 · Sacombank 970403 · VPBank 970432 · TPBank 970423 · Agribank 970405.',
+                    ],
+                    [
+                        'key' => 'vietqr_account_no', 'label' => 'Số tài khoản thụ hưởng', 'type' => self::TYPE_TEXT,
+                        'maxlength' => 19, 'col' => 'col-md-4', 'no_spaces' => true, 'rules' => ['regex:/^[A-Za-z0-9]+$/'],
+                        'hint' => 'Chỉ gồm chữ và số, không dấu cách (tối đa 19 ký tự).',
+                    ],
+                    [
+                        'key' => 'vietqr_account_name', 'label' => 'Tên chủ tài khoản thụ hưởng', 'type' => self::TYPE_TEXT,
+                        'maxlength' => 50, 'col' => 'col-md-4', 'uppercase_ascii' => true,
+                        'hint' => 'Viết không dấu — hệ thống tự chuyển thành chữ in hoa. Ví dụ: NGUYEN VAN A.',
                     ],
                     [
                         'key' => 'pos_sound_enabled', 'label' => 'Bật âm thanh thông báo', 'type' => self::TYPE_TOGGLE,
@@ -484,8 +499,11 @@ final class SettingSchema
                 ],
                 'payment' => [
                     'title' => 'Thanh toán',
-                    'desc' => 'Quy tắc thu tiền, mệnh giá bấm nhanh và ảnh QR chuyển khoản.',
-                    'keys' => ['require_customer_phone', 'pos_cash_denominations', 'payment_transfer_qr'],
+                    'desc' => 'Quy tắc thu tiền, mệnh giá bấm nhanh và mã VietQR in trên hoá đơn.',
+                    'keys' => [
+                        'require_customer_phone', 'pos_cash_denominations',
+                        'vietqr_enabled', 'vietqr_bank_bin', 'vietqr_account_no', 'vietqr_account_name',
+                    ],
                 ],
             ],
             'tax' => [
@@ -671,6 +689,11 @@ final class SettingSchema
             }
         }
 
+        // Rule bổ sung khai báo ngay trong schema (vd digits:6, regex:/^[A-Za-z0-9]+$/).
+        foreach ((array) ($field['rules'] ?? []) as $extra) {
+            $rules[] = $extra;
+        }
+
         return $rules;
     }
 
@@ -712,6 +735,15 @@ final class SettingSchema
             $number = max(0, min(100, $number));
 
             return rtrim(rtrim(number_format($number, 2, '.', ''), '0'), '.');
+        }
+
+        // Chuẩn hoá riêng cho vài trường văn bản (BIN ngân hàng, số tài khoản, tên chủ TK…).
+        if (! empty($field['digits_only'])) {
+            $value = preg_replace('/\D/', '', $value) ?? '';
+        } elseif (! empty($field['no_spaces'])) {
+            $value = preg_replace('/\s+/', '', $value) ?? '';
+        } elseif (! empty($field['uppercase_ascii'])) {
+            $value = mb_strtoupper(preg_replace('/\s+/', ' ', trim(\Illuminate\Support\Str::ascii($value))) ?? '');
         }
 
         if ($value === '') {

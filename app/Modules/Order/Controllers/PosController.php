@@ -12,6 +12,7 @@ use App\Modules\Order\Support\BoardBroadcaster;
 use App\Modules\Order\Support\BoardState;
 use App\Modules\Order\Support\CatalogHealth;
 use App\Modules\Order\Support\OrderPayload;
+use App\Modules\Order\Support\VietQr;
 use App\Modules\Shift\Models\Shift;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -322,6 +323,9 @@ class PosController extends Controller
             'takeawayChannels' => Order::channels(Order::TAKEAWAY_CHANNELS),
             'checkoutShift' => $checkoutShift,
             'catalogHealth' => CatalogHealth::check(),
+            // Thông tin ngân hàng thụ hưởng để hộp thoại Thanh toán → Chuyển khoản vẽ
+            // mã VietQR động đúng số tiền của đơn (null khi tắt / chưa cấu hình).
+            'vietQr' => setting_bool('vietqr_enabled', true) ? VietQr::config() : null,
         ]);
     }
 

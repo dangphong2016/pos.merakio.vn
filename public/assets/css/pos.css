@@ -1739,6 +1739,13 @@ a {
     padding: 8px;
 }
 
+/* Mã VietQR động (SVG do qrcode.js vẽ) trong hộp thoại Thanh toán */
+.pay-qr--live svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
 /* -------------------------------------------------- Pagination (global) */
 
 .pos-pagination {

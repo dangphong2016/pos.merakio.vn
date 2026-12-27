@@ -39,6 +39,15 @@ class SettingsRequest extends FormRequest
                 $input[$key] = $digits === '' ? null : $digits;
             } elseif ($field['type'] === SettingSchema::TYPE_PERCENT) {
                 $input[$key] = $raw === '' ? null : str_replace(',', '.', str_replace(' ', '', $raw));
+            } elseif (! empty($field['digits_only'])) {
+                $digits = preg_replace('/\D/', '', $raw) ?? '';
+                $input[$key] = $digits === '' ? null : $digits;
+            } elseif (! empty($field['no_spaces'])) {
+                $input[$key] = preg_replace('/\s+/', '', $raw) ?: null;
+            } elseif (! empty($field['uppercase_ascii'])) {
+                $input[$key] = $raw === '' ? null : mb_strtoupper(
+                    preg_replace('/\s+/', ' ', trim(\Illuminate\Support\Str::ascii($raw))) ?? ''
+                );
             }
         }
 
@@ -59,6 +68,8 @@ class SettingsRequest extends FormRequest
             'date_format' => ':attribute phải theo dạng HH:MM.',
             'image' => ':attribute phải là file ảnh.',
             'max' => ':attribute vượt quá giới hạn cho phép.',
+            'digits' => ':attribute phải gồm đúng :digits chữ số.',
+            'regex' => ':attribute chỉ được gồm chữ và số, không dấu cách.',
         ];
     }
 

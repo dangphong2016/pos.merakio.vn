@@ -417,18 +417,27 @@
 
                     <template x-if="payMethod === 'transfer'">
                         <div class="text-center py-2">
-                            @php($paymentQr = setting_image_url('payment_transfer_qr'))
-                            @if ($paymentQr)
-                                <img src="{{ $paymentQr }}" alt="Mã QR chuyển khoản" class="pay-qr">
+                            @if ($vietQr ?? null)
+                                {{-- Mã VietQR động: số tiền luôn theo tổng hiện tại của đơn (x-effect vẽ lại khi tổng đổi). --}}
+                                <div class="pay-qr pay-qr--live" x-effect="renderVietQr($el)"
+                                     role="img" aria-label="Mã VietQR chuyển khoản"></div>
+                                <div class="text-muted mt-2" style="font-size:13.5px">
+                                    {{ $vietQr['bank_name'] ? $vietQr['bank_name'].' · '.$vietQr['bin'] : 'BIN '.$vietQr['bin'] }}
+                                    · STK <strong>{{ $vietQr['account_no'] }}</strong>
+                                    @if ($vietQr['account_name'] !== '')
+                                        · <strong>{{ $vietQr['account_name'] }}</strong>
+                                    @endif
+                                </div>
+                                <div class="text-muted mt-1" style="font-size:14px">
+                                    Quét mã để chuyển đúng <strong x-text="order.total_text"></strong>
+                                    · Nội dung <strong>{{ \App\Modules\Order\Support\VietQr::content($order->code) }}</strong>
+                                </div>
                             @else
                                 <i class="bi bi-qr-code" style="font-size:64px;color:var(--pos-brand)"></i>
                                 <div class="text-muted mt-2" style="font-size:13px">
-                                    Chưa cài ảnh QR — vào <strong>Cấu hình → Thanh toán</strong> để tải lên.
+                                    Chưa cấu hình VietQR — vào <strong>Cấu hình → Thanh toán</strong> để điền thông tin ngân hàng.
                                 </div>
                             @endif
-                            <div class="text-muted mt-2" style="font-size:14px">
-                                Quét mã QR tại quầy để nhận <strong x-text="order.total_text"></strong>
-                            </div>
                         </div>
                     </template>
                     </div>
@@ -1243,6 +1252,10 @@
 @endsection
 
 @push('scripts')
+@if ($vietQr ?? null)
+<script src="{{ asset('assets/js/qrcode.js') }}?v={{ filemtime(public_path('assets/js/qrcode.js')) }}"></script>
+<script src="{{ asset('assets/js/vietqr.js') }}?v={{ filemtime(public_path('assets/js/vietqr.js')) }}"></script>
+@endif
 <script type="application/json" id="posOrderData">
 {!! json_encode([
     'order' => $orderPayload,
@@ -1252,6 +1265,7 @@
     'mergeCandidates' => $mergeCandidates,
     'mergeStaleCount' => $mergeStaleCount,
     'checkoutBlocked' => ! $checkoutShift,
+    'vietqr' => $vietQr ?? null,
     'routes' => [
         'pos' => route('order.pos'),
         'edit' => route('order.edit', ['order' => '__ID__']),

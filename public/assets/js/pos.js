@@ -528,6 +528,7 @@
             order: data.order,
             catalog: data.catalog || [],
             routes: data.routes || {},
+            vietQrConfig: data.vietqr || null,
             lastPayload: null,
             activeCategory: 0,
             search: '',
@@ -2110,6 +2111,38 @@
                     input.focus();
                     input.select();
                 });
+            },
+
+            /**
+             * Vẽ mã VietQR động cho hộp thoại Thanh toán → Chuyển khoản.
+             * Chạy trong Alpine effect (x-effect) nên tự vẽ lại khi tổng tiền của đơn đổi.
+             */
+            renderVietQr(box) {
+                if (!box || !this.vietQrConfig || !window.VietQr || !window.qrcode) return;
+
+                const payload = window.VietQr.payload(
+                    Math.round(Number(this.order.total) || 0),
+                    this.vietQrConfig.bin,
+                    this.vietQrConfig.account_no,
+                    this.order.code
+                );
+
+                if (!payload || box.dataset.payload === payload) return;
+
+                try {
+                    const qr = window.qrcode(0, 'M');
+                    qr.addData(payload);
+                    qr.make();
+                    box.innerHTML = qr.createSvgTag({
+                        cellSize: 1,
+                        margin: 4,
+                        scalable: true,
+                        alt: 'Mã VietQR chuyển khoản',
+                    });
+                    box.dataset.payload = payload;
+                } catch (e) {
+                    box.textContent = 'Không tạo được mã QR.';
+                }
             },
 
             async submitPayment() {
